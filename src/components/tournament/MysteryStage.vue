@@ -137,8 +137,10 @@
     </div>
 
     <!-- 拉霸機 / 轉盤: the amount and who drew it. 直接揭曉 (and a skipped
-         reveal): the same, on its own in the middle -->
-    <div v-if="reveal && reveal.effect !== 'envelope'" class="ms-result" :class="{ on: revealed, solo: reveal.effect === 'instant' }">
+         reveal): the same, on its own in the middle. Keyed by the draw: the
+         next reveal starts before this one is taken off the page, and would
+         otherwise inherit its finished fade-out and stay invisible -->
+    <div v-if="reveal && reveal.effect !== 'envelope'" :key="reveal.id" class="ms-result" :class="{ on: revealed, solo: reveal.effect === 'instant' }">
       <div class="ms-result-amt">${{ fmt(shownAmount) }}</div>
       <div class="ms-card-name" :class="{ on: nameShown }">{{ reveal.names }} {{ $t('mystery.youDrew') }}！</div>
       <div v-if="reveal.split" class="ms-card-split" :class="{ on: nameShown }">{{ reveal.split }}</div>

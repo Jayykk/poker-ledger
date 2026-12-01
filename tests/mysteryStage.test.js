@@ -146,6 +146,9 @@ describe('TV stage: switchable reveal effects', () => {
     // skipping all: queued reveals land unshown, until the queue is empty
     expect(stage).toContain('if (!skipAll.value) {');
     expect(stage).toContain('if (!tk) skipAll.value = false;');
+    // a new result element per draw: the next reveal starts before the last one leaves the page,
+    // and a reused element would keep its finished fade-out (opacity 0)
+    expect(stage).toMatch(/<div v-if="reveal && reveal.effect !== 'envelope'" :key="reveal.id" class="ms-result"/);
     // whatever happened, the result lands and the stage moves on
     expect(stage).toMatch(/finally \{[^}]*landed\.value = true;[^}]*emit\('done', tk\);/);
   });
