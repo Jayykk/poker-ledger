@@ -459,9 +459,18 @@ const DRAWERS = {
     ctx.restore();
     k.ring(R, 3.4 * u, k.conic(-lt * 3, ['#1e3a8a', '#7dd3fc', '#eef2ff', '#6366f1', '#0ea5e9', '#e0f2fe', '#1e3a8a']), '#38bdf8', (14 + 12 * S.flash) * u);
     k.ring(R - 1.4 * u, k.px(0.9, 0.5), `rgba(238,242,255,${(0.6 + 0.4 * S.flash).toFixed(3)})`, '#7dd3fc', 5 * u);
-    // every line of lightning is drawn twice: a wide blue one, a thin white one on top
-    const stroke = (pts, alpha, wide) => {
-      for (const [w, col, blur] of [[k.px(2.8 * wide, 1.3), `rgba(125,211,252,${(0.9 * alpha).toFixed(3)})`, 14 * u], [k.px(1.1 * wide, 0.6), `rgba(255,255,255,${alpha.toFixed(3)})`, 4 * u]]) {
+    // every line of lightning is drawn twice: a wide blue one, a thin white
+    // one on top. `fromSky`: it melts into the dark over the top tenth of the
+    // canvas instead of being cut off flat (the line itself fades, so
+    // whatever else is drawn up there is left alone)
+    const stroke = (pts, alpha, wide, fromSky = false) => {
+      for (const [w, rgb, a, blur] of [[k.px(2.8 * wide, 1.3), '125,211,252', 0.9 * alpha, 14 * u], [k.px(1.1 * wide, 0.6), '255,255,255', alpha, 4 * u]]) {
+        let col = `rgba(${rgb},${a.toFixed(3)})`;
+        if (fromSky) {
+          const g = ctx.createLinearGradient(0, 0, 0, k.C * 0.1);
+          g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(1, col);
+          col = g;
+        }
         ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = w; ctx.strokeStyle = col; ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = blur;
         ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); ctx.restore();
       }
@@ -480,14 +489,9 @@ const DRAWERS = {
     // the bolt from the sky, fading where it leaves the canvas, and its hit
     if (S.strike && S.strike.life > 0) {
       const al = Math.min(1, S.strike.life * 1.5);
-      S.strike.lines.forEach((pts, i) => stroke(pts, al * (i ? 0.8 : 1), i ? 1 : 2.2));
+      S.strike.lines.forEach((pts, i) => stroke(pts, al * (i ? 0.8 : 1), i ? 1 : 2.2, true));
       const [hx, hy] = S.strike.hit;
       k.glow(hx, hy, k.px(24, 8), '224,242,254', al);
-      // nothing cut off flat at the top: the first stretch melts into the dark
-      ctx.save(); ctx.globalCompositeOperation = 'destination-out';
-      const g = ctx.createLinearGradient(0, 0, 0, k.C * 0.1);
-      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, k.C, k.C * 0.1); ctx.restore();
     }
     if (!k.still) {
       S.parts = S.parts.filter((p) => p.life > 0);
