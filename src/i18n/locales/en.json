@@ -2037,6 +2037,15 @@
       "royal": "Royal Salute",
       "clock": "Clockwork",
       "carnival": "Carnival",
+      "eldorado": "El Dorado",
+      "sakura": "Thousand Blossoms",
+      "hanabi": "Fireworks Festival",
+      "starfall": "Starfall",
+      "raijin": "Thunder God",
+      "mirror": "Still Mirror",
+      "poseidon": "Sea Emperor",
+      "hyakki": "Night Parade",
+      "fortune": "Wheel of Fortune",
       "mint": "Money Printer",
       "grace": "Angel of Giving",
       "tycoon": "Big Boss",
@@ -2088,6 +2097,7 @@
     },
     "frameTiers": "Tier frames",
     "frameThemes": "Themed frames",
+    "frameApex": "Tier X frames",
     "frameCrowns": "Throne frames",
     "codexDetail": {
       "tabs": {
@@ -2100,6 +2110,7 @@
       "kind": {
         "tier": "Tier frames",
         "theme": "Themed frames",
+        "apex": "Tier X frames",
         "crown": "Throne frames"
       },
       "worn": "Wearing",
@@ -2136,6 +2147,7 @@
       "siteCount": "{n} / {total} players have it",
       "circleCount": "{n} / {total} in your circle",
       "crownSiteCount": "{n} players have won it",
+      "unlocksApex": "Tier {n} unlocks its tier X frame",
       "unlocksFrame": "Tier {n} unlocks a themed frame",
       "nowValue": "Now {value}",
       "toNext": "{value} more to \"{name}\"",

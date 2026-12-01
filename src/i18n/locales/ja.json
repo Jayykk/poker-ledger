@@ -2037,6 +2037,15 @@
       "royal": "ロイヤル礼賛",
       "clock": "時の歯車",
       "carnival": "カーニバル",
+      "eldorado": "黄金郷",
+      "sakura": "千本桜",
+      "hanabi": "花火祭",
+      "starfall": "天隕",
+      "raijin": "雷神",
+      "mirror": "明鏡",
+      "poseidon": "海皇",
+      "hyakki": "百鬼夜行",
+      "fortune": "運命の輪",
       "mint": "マネープリンター",
       "grace": "施しの天使",
       "tycoon": "風雲ボス",
@@ -2088,6 +2097,7 @@
     },
     "frameTiers": "ランクフレーム",
     "frameThemes": "テーマフレーム",
+    "frameApex": "十段階フレーム",
     "frameCrowns": "王座フレーム",
     "codexDetail": {
       "tabs": {
@@ -2100,6 +2110,7 @@
       "kind": {
         "tier": "ランクフレーム",
         "theme": "テーマフレーム",
+        "apex": "十段階フレーム",
         "crown": "王座フレーム"
       },
       "worn": "着用中",
@@ -2136,6 +2147,7 @@
       "siteCount": "全体で {n} / {total} 人が獲得",
       "circleCount": "仲間内で {n} / {total} 人が獲得",
       "crownSiteCount": "全体で {n} 人が獲得経験あり",
+      "unlocksApex": "第 {n} 段階で十段階フレーム解放",
       "unlocksFrame": "第 {n} 段階でテーマフレーム解放",
       "nowValue": "現在 {value}",
       "toNext": "あと {value} で「{name}」",

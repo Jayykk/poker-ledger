@@ -2037,6 +2037,15 @@
       "royal": "皇家礼赞",
       "clock": "时光",
       "carnival": "嘉年华",
+      "eldorado": "黄金乡",
+      "sakura": "千本樱",
+      "hanabi": "花火祭",
+      "starfall": "天陨",
+      "raijin": "雷神",
+      "mirror": "明镜",
+      "poseidon": "海皇",
+      "hyakki": "百鬼夜行",
+      "fortune": "命运之轮",
       "mint": "印钞机",
       "grace": "散财天使",
       "tycoon": "风云老板",
@@ -2088,6 +2097,7 @@
     },
     "frameTiers": "等级框",
     "frameThemes": "主题框",
+    "frameApex": "十阶框",
     "frameCrowns": "王座框",
     "codexDetail": {
       "tabs": {
@@ -2100,6 +2110,7 @@
       "kind": {
         "tier": "等级框",
         "theme": "主题框",
+        "apex": "十阶框",
         "crown": "王座框"
       },
       "worn": "戴着中",
@@ -2136,6 +2147,7 @@
       "siteCount": "全站 {n} / {total} 人拿到",
       "circleCount": "牌友圈 {n} / {total} 人拿到",
       "crownSiteCount": "全站 {n} 人拿过",
+      "unlocksApex": "第 {n} 阶解锁十阶框",
       "unlocksFrame": "第 {n} 阶解锁主题框",
       "nowValue": "目前 {value}",
       "toNext": "再 {value} 升到“{name}”",

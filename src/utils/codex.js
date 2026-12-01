@@ -2,21 +2,23 @@
 // players (the 牌友圈) hold a title step / frame / crown. Pure, shared by
 // TitlesView and its detail dialog.
 import {
-  CROWN_FRAMES, CROWN_IDS, FRAME_TIERS, THEME_FRAMES, TITLE_TIER_COUNT, crownCtxOf, getCrownFrame,
-  getThemeFrame, lastingFrames, titleCount, wonCrownMonths, wornCrowns,
+  APEX_FRAMES, CROWN_FRAMES, CROWN_IDS, FRAME_TIERS, THEME_FRAMES, TITLE_TIER_COUNT, crownCtxOf, getApexFrame,
+  getCrownFrame, getThemeFrame, lastingFrames, titleCount, wonCrownMonths, wornCrowns,
 } from './titles.js';
 
-// The three kinds, in the order the codex and the picker list them
-export const FRAME_KINDS = Object.freeze(['tier', 'theme', 'crown']);
+// The kinds, in the order the codex and the picker list them. 'apex' (十階框)
+// is earned like 'theme', at the family's last step.
+export const FRAME_KINDS = Object.freeze(['tier', 'theme', 'apex', 'crown']);
 
 /**
  * Kind of a frame id.
  *
  * @param {string} id Frame id.
- * @return {?string} 'tier' | 'theme' | 'crown', null when unknown.
+ * @return {?string} 'tier' | 'theme' | 'apex' | 'crown', null when unknown.
  */
 export function frameKind(id) {
   if (getCrownFrame(id)) return 'crown';
+  if (getApexFrame(id)) return 'apex';
   if (getThemeFrame(id)) return 'theme';
   return FRAME_TIERS.some((f) => f.id === id) ? 'tier' : null;
 }
@@ -30,6 +32,7 @@ export function frameKind(id) {
 export function framesOfKind(kind) {
   if (kind === 'tier') return FRAME_TIERS.map((f) => f.id);
   if (kind === 'theme') return THEME_FRAMES.map((f) => f.id);
+  if (kind === 'apex') return APEX_FRAMES.map((f) => f.id);
   if (kind === 'crown') return CROWN_FRAMES.map((f) => f.id);
   return [];
 }
@@ -39,8 +42,8 @@ export function framesOfKind(kind) {
  *
  * earned: can wear it now. at: when it was first earned (millis; 0 = earned
  * before that was recorded; null = no time, e.g. not earned). progress:
- * { value, goal } towards it (tier: titles held / needed; theme: the
- * family's tier / the tier needed). Crown frames: wonMonths (months the crown
+ * { value, goal } towards it (tier: titles held / needed; theme and apex:
+ * the family's tier / the tier needed). Crown frames: wonMonths (months the crown
  * was won, ascending; worn the month after each) and wornFrom (the won month
  * that is worn right now, or null).
  *

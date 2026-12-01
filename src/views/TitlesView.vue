@@ -407,7 +407,7 @@ function frameSub(id, status) {
       ? t('titles.codexDetail.tileWonTimes', { n: status.wonMonths.length })
       : t('titles.codexDetail.notEarned');
   }
-  if (status.kind === 'theme') {
+  if (status.kind === 'theme' || status.kind === 'apex') {
     const fam = getTitleFamily(getThemeFrame(id).family);
     if (fam?.hidden && !status.progress.value) return t('titles.hiddenName');
     return t('titles.codexDetail.tileTierOf', { n: status.progress.value, total: status.progress.goal });

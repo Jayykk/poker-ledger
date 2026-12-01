@@ -46,6 +46,10 @@
 // earned (a rebuild lowered the family) falls back like 'auto'. A client
 // that doesn't know a frame id shows no frame.
 //
+// 十階框 (APEX_FRAMES): a second, grander frame per title family, earned at
+// the family's last step (APEX_FRAME_MIN_TIER). Everything else is like a
+// themed frame: kept once earned, shown only when picked.
+//
 // 王座框 (CROWN_FRAMES): a frame per 本月王座, worn through the month after
 // its crown was won. Picked like a themed frame; at the month change it falls
 // back like 'auto' (display.month marks a display that hangs on the month,
@@ -196,6 +200,22 @@ export const THEME_FRAMES = Object.freeze([
   Object.freeze({ id: 'carnival', family: 'host', minTier: THEME_FRAME_MIN_TIER }),
 ]);
 export const THEME_FRAME_IDS = Object.freeze(THEME_FRAMES.map((f) => f.id));
+// 十階框: the last step of `family` earns the frame `id`, the family's themed
+// frame grown up (frameFx draws the themed one whole, with more around it).
+// Drawn in batches: a family without an entry has none yet.
+export const APEX_FRAME_MIN_TIER = 10;
+export const APEX_FRAMES = Object.freeze([
+  Object.freeze({ id: 'eldorado', family: 'netWin', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'sakura', family: 'netLoss', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'hanabi', family: 'bigWin', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'starfall', family: 'bigLoss', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'raijin', family: 'volatile', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'mirror', family: 'steady', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'poseidon', family: 'hunter', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'hyakki', family: 'hunted', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'fortune', family: 'mysteryTop', minTier: APEX_FRAME_MIN_TIER }),
+]);
+export const APEX_FRAME_IDS = Object.freeze(APEX_FRAMES.map((f) => f.id));
 // 王座框: winning `crown` in a month earns the frame `id` for the month after
 export const CROWN_FRAMES = Object.freeze([
   Object.freeze({ id: 'mint', crown: 'crownProfit' }),
@@ -205,8 +225,11 @@ export const CROWN_FRAMES = Object.freeze([
   Object.freeze({ id: 'sunrise', crown: 'crownRegular' }),
 ]);
 export const CROWN_FRAME_IDS = Object.freeze(CROWN_FRAMES.map((f) => f.id));
-// Every frame an avatar can wear: the tier frames, the themed ones, the crown ones
-export const ALL_FRAME_IDS = Object.freeze([...FRAME_IDS, ...THEME_FRAME_IDS, ...CROWN_FRAME_IDS]);
+// Every frame an avatar can wear: the tier frames, the themed ones, the
+// last-step ones, the crown ones
+export const ALL_FRAME_IDS = Object.freeze([
+  ...FRAME_IDS, ...THEME_FRAME_IDS, ...APEX_FRAME_IDS, ...CROWN_FRAME_IDS,
+]);
 const FRAME_PREFS = Object.freeze([FRAME_AUTO, FRAME_NONE, ...ALL_FRAME_IDS]);
 
 // σ (volatility / steadiness) needs this many games with a known 組 size
@@ -697,14 +720,43 @@ export function earnedFrames(unlocked) {
 }
 
 /**
- * A themed frame's catalog entry.
+ * The catalog entry of a frame earned through a title family: a themed frame
+ * or a 十階框 (the two differ only in the tier they need).
  *
  * @param {?string} frameId Frame id.
  * @return {?{id: string, family: string, minTier: number}} null when it is
- *   not a themed frame.
+ *   neither.
  */
 export function getThemeFrame(frameId) {
-  return THEME_FRAMES.find((f) => f.id === frameId) || null;
+  return THEME_FRAMES.find((f) => f.id === frameId) || getApexFrame(frameId);
+}
+
+/**
+ * A 十階框's catalog entry.
+ *
+ * @param {?string} frameId Frame id.
+ * @return {?{id: string, family: string, minTier: number}} null when it is
+ *   not one.
+ */
+export function getApexFrame(frameId) {
+  return APEX_FRAMES.find((f) => f.id === frameId) || null;
+}
+
+/**
+ * The frames of a list whose family is at their minTier or above. Like the
+ * tier frames, an entry with an expiry never earns one.
+ *
+ * @param {Array<object>} frames THEME_FRAMES or APEX_FRAMES.
+ * @param {?object} unlocked Stored unlocked map.
+ * @return {Array<string>} Frame ids, catalog order.
+ */
+function earnedFamilyFrames(frames, unlocked) {
+  return frames
+    .filter((f) => {
+      const entry = unlocked?.[f.family];
+      return countsTowardFrames(f.family, entry) && entry.tier >= f.minTier;
+    })
+    .map((f) => f.id);
 }
 
 /**
@@ -716,12 +768,18 @@ export function getThemeFrame(frameId) {
  * @return {Array<string>} Frame ids.
  */
 export function earnedThemeFrames(unlocked) {
-  return THEME_FRAMES
-    .filter((f) => {
-      const entry = unlocked?.[f.family];
-      return countsTowardFrames(f.family, entry) && entry.tier >= f.minTier;
-    })
-    .map((f) => f.id);
+  return earnedFamilyFrames(THEME_FRAMES, unlocked);
+}
+
+/**
+ * 十階框 the unlocked titles earn (catalog order): the frame's family is at
+ * its last step.
+ *
+ * @param {?object} unlocked Stored unlocked map.
+ * @return {Array<string>} Frame ids.
+ */
+export function earnedApexFrames(unlocked) {
+  return earnedFamilyFrames(APEX_FRAMES, unlocked);
 }
 
 /**
@@ -759,6 +817,7 @@ export function earnedCrownFrames(crownCtx) {
  */
 export function isFrameEarned(frameId, unlocked, crownCtx = null) {
   if (getCrownFrame(frameId)) return earnedCrownFrames(crownCtx).includes(frameId);
+  if (getApexFrame(frameId)) return earnedApexFrames(unlocked).includes(frameId);
   if (getThemeFrame(frameId)) return earnedThemeFrames(unlocked).includes(frameId);
   return FRAME_IDS.includes(frameId) && frameRank(frameId) <= frameRank(earnedFrame(unlocked));
 }
@@ -1027,13 +1086,13 @@ export function crownCtxOf(doc, month) {
 
 /**
  * Frames that stay once earned: tier frames up to the earned one, then the
- * themed ones (crown frames come and go with the month).
+ * themed ones, then the 十階框 (crown frames come and go with the month).
  *
  * @param {?object} unlocked Stored unlocked map.
  * @return {Array<string>} Frame ids.
  */
 export function lastingFrames(unlocked) {
-  return [...earnedFrames(unlocked), ...earnedThemeFrames(unlocked)];
+  return [...earnedFrames(unlocked), ...earnedThemeFrames(unlocked), ...earnedApexFrames(unlocked)];
 }
 
 /**

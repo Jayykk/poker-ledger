@@ -5,7 +5,7 @@ import { createI18n } from 'vue-i18n';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import zhTW from '../src/i18n/locales/zh-TW.json';
-import { THEME_FRAMES, FRAME_TIERS } from '../functions/src/utils/titleRules.js';
+import { APEX_FRAME_IDS, THEME_FRAMES, FRAME_TIERS } from '../functions/src/utils/titleRules.js';
 import { STORAGE_KEYS } from '../src/utils/constants.js';
 import { applyFxLite, isFxLite } from '../src/utils/fx.js';
 
@@ -115,6 +115,10 @@ describe('頭像框 picker', () => {
       expect(themes.find(`[data-frame="${themed(family)}"]`).text()).not.toContain(zhTW.titles.families[family].t5);
     }
     expect(w.find('[data-testid="frame-crowns"]').findAll('[data-frame]')).toHaveLength(5);
+    // 十階框: every one listed, none earned yet (they need a family at its last step)
+    const apex = w.find('[data-testid="frame-apex"]').findAll('[data-frame]');
+    expect(apex.map((b) => b.attributes('data-frame'))).toEqual(APEX_FRAME_IDS);
+    expect(apex.every((b) => b.classes().includes('locked') && b.attributes('disabled') !== undefined)).toBe(true);
     // A fresh page starts from the stored choice
     const again = await openPicker();
     expect(again.find('[data-testid="frames-earned-only"] input').element.checked).toBe(false);

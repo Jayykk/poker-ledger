@@ -7,7 +7,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import zhTW from '../src/i18n/locales/zh-TW.json';
 import { crownMonthOf, previousMonthKey } from '../functions/src/utils/crownRules.js';
-import { FRAME_TIERS, THEME_FRAMES, CROWN_FRAMES } from '../functions/src/utils/titleRules.js';
+import { FRAME_TIERS, THEME_FRAMES, APEX_FRAMES, CROWN_FRAMES } from '../functions/src/utils/titleRules.js';
 import { filterToCircle } from '../src/utils/leaderboardRanking.js';
 
 const MONTH = crownMonthOf(Date.now());
@@ -313,7 +313,7 @@ describe('稱號圖鑑 tabs', () => {
     expect(tab('titles').classes()).toContain('active');
     expect(tab('titles').text()).toContain('/ 280');
     // 38 frames, 印鈔機 (worn this month) the only one earned
-    expect(tab('frames').text()).toContain(`1 / ${FRAME_TIERS.length + THEME_FRAMES.length + CROWN_FRAMES.length}`);
+    expect(tab('frames').text()).toContain(`1 / ${FRAME_TIERS.length + THEME_FRAMES.length + APEX_FRAMES.length + CROWN_FRAMES.length}`);
     expect(w.find('[data-testid="throne"]').exists()).toBe(true);
     expect(w.find('[data-family="regular"]').exists()).toBe(true);
     expect(w.find('[data-testid="codex-frames"]').exists()).toBe(false);
@@ -342,11 +342,15 @@ describe('稱號圖鑑 頭像框 tab', () => {
     route.query = { tab: 'frames' };
   });
 
-  it('every frame in three groups; earned / worn marked; the rest say how far', async () => {
+  it('every frame in four groups; earned / worn marked; the rest say how far', async () => {
     const w = await mountCodex();
     const section = w.find('[data-testid="codex-frames"]');
     const ids = section.findAll('[data-frame]').map((b) => b.attributes('data-frame'));
-    expect(ids).toEqual([...FRAME_TIERS, ...THEME_FRAMES, ...CROWN_FRAMES].map((f) => f.id));
+    expect(ids).toEqual([...FRAME_TIERS, ...THEME_FRAMES, ...APEX_FRAMES, ...CROWN_FRAMES].map((f) => f.id));
+    // 十階框: its own group, counted like a themed frame but up to the family's last step
+    expect(section.text()).toContain(zhTW.titles.codexDetail.kind.apex);
+    const hostApex = APEX_FRAMES.find((f) => f.family === 'netWin');
+    expect(section.find(`[data-frame="${hostApex.id}"]`).find('.tv-frame-sub').text()).toBe(`第 0/${hostApex.minTier} 階`);
     const tile = (id) => section.find(`[data-frame="${id}"]`);
     // 1 title held: bronze needs 10
     expect(tile('bronze').classes()).not.toContain('earned');
