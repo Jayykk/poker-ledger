@@ -36,6 +36,13 @@ describe('十階框 catalog', () => {
     expect(getApexFrame('gold')).toBeNull();
   });
 
+  it('every family has one: each themed frame grows into its own 十階框', () => {
+    expect(APEX_FRAMES).toHaveLength(THEME_FRAMES.length);
+    for (const theme of THEME_FRAMES) {
+      expect(APEX_FRAMES.filter((f) => f.family === theme.family), theme.id).toHaveLength(1);
+    }
+  });
+
   it('each has its drawing and its name in every language', () => {
     for (const id of APEX_FRAME_IDS) {
       expect(hasFrameFx(id), id).toBe(true);
