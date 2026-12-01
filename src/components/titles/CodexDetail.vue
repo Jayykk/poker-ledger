@@ -45,12 +45,20 @@
         </ol>
       </template>
 
-      <!-- The themed frame this family unlocks -->
-      <button v-if="view.frame" type="button" class="cd-link-card" data-testid="codex-title-frame" @click="$emit('open', 'frame', view.frame.id)">
-        <PlayerAvatar size="md" :src="ctx.avatar" :name="ctx.name" :frame="view.frame.id" :still="!view.frame.earned" />
+      <!-- The frames this family unlocks: its themed frame, then its 十階框 -->
+      <button
+        v-for="frame in view.frames"
+        :key="frame.id"
+        type="button"
+        class="cd-link-card"
+        data-testid="codex-title-frame"
+        :data-frame="frame.id"
+        @click="$emit('open', 'frame', frame.id)"
+      >
+        <PlayerAvatar size="md" :src="ctx.avatar" :name="ctx.name" :frame="frame.id" :still="!frame.earned" />
         <span class="min-w-0 flex-1 text-left">
-          <span class="cd-link-title">{{ $t('titles.codexDetail.unlocksFrame', { n: view.frame.minTier }) }}</span>
-          <span class="cd-link-sub">{{ $t(`titles.frames.${view.frame.id}`) }} · {{ view.frame.earned ? $t('titles.codexDetail.earned') : $t('titles.codexDetail.notEarned') }}</span>
+          <span class="cd-link-title">{{ $t(frame.apex ? 'titles.codexDetail.unlocksApex' : 'titles.codexDetail.unlocksFrame', { n: frame.minTier }) }}</span>
+          <span class="cd-link-sub">{{ $t(`titles.frames.${frame.id}`) }} · {{ frame.earned ? $t('titles.codexDetail.earned') : $t('titles.codexDetail.notEarned') }}</span>
         </span>
         <i class="fas fa-chevron-right cd-muted" aria-hidden="true"></i>
       </button>
@@ -145,7 +153,7 @@ import BaseModal from '../common/BaseModal.vue';
 import TitleBadge from '../common/TitleBadge.vue';
 import PlayerAvatar from '../common/PlayerAvatar.vue';
 import {
-  CROWN_FRAMES, CROWN_MIN_PALS, CROWN_TIER, THEME_FRAMES, getCrownFrame, getThemeFrame, getTitleFamily,
+  APEX_FRAMES, CROWN_FRAMES, CROWN_MIN_PALS, CROWN_TIER, THEME_FRAMES, getCrownFrame, getThemeFrame, getTitleFamily,
   nextTierProgress,
   previousMonthKey, titleName, titleRarity,
 } from '../../utils/titles.js';
@@ -188,7 +196,6 @@ function titleView(id) {
   const tier = progress.tier;
   const site = ctx.siteStats?.titles?.[id] || [];
   const circle = stepCounts(ctx.circleDocs, id);
-  const theme = framesOfFamily(id);
   return {
     kind: 'title',
     id,
@@ -200,12 +207,18 @@ function titleView(id) {
     value: progress.value,
     next: progress.next,
     steps: fam.tiers.map((step) => ({ ...step, site: site[step.tier - 1] || 0, circle: circle[step.tier - 1] })),
-    frame: theme ? { ...theme, earned: frameStatus(theme.id, ctx.myDoc, ctx.crownMonth).earned } : null,
+    frames: framesOfFamily(id).map((frame) => ({
+      ...frame, earned: frameStatus(frame.id, ctx.myDoc, ctx.crownMonth).earned,
+    })),
   };
 }
 
+// The family's themed frame, then its 十階框 (`apex`), each if it has one
 function framesOfFamily(familyId) {
-  return THEME_FRAMES.find((f) => f.family === familyId) || null;
+  return [
+    ...THEME_FRAMES.filter((f) => f.family === familyId),
+    ...APEX_FRAMES.filter((f) => f.family === familyId).map((f) => ({ ...f, apex: true })),
+  ];
 }
 
 function dateOf(at) {
@@ -236,7 +249,7 @@ function frameView(id) {
     view.progressText = value >= goal
       ? t('titles.codexDetail.progTierDone', { n: value, min: goal })
       : t('titles.codexDetail.progTier', { n: value, min: goal, left: goal - value });
-  } else if (status.kind === 'theme') {
+  } else if (status.kind === 'theme' || status.kind === 'apex') {
     const theme = getThemeFrame(id);
     const fam = getTitleFamily(theme.family);
     const secret = !!fam?.hidden && !(status.progress.value > 0);

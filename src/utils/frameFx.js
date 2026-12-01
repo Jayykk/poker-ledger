@@ -18,7 +18,8 @@
 // never asked for that — the switch is the way to turn them off.
 //
 // A new frame = a draw function in DRAWERS under its id (+ its catalog entry
-// in titleRules THEME_FRAMES or CROWN_FRAMES and its name in titles.frames.*).
+// in titleRules THEME_FRAMES, APEX_FRAMES or CROWN_FRAMES and its name in
+// titles.frames.*).
 
 const TAU = Math.PI * 2;
 const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
@@ -458,9 +459,18 @@ const DRAWERS = {
     ctx.restore();
     k.ring(R, 3.4 * u, k.conic(-lt * 3, ['#1e3a8a', '#7dd3fc', '#eef2ff', '#6366f1', '#0ea5e9', '#e0f2fe', '#1e3a8a']), '#38bdf8', (14 + 12 * S.flash) * u);
     k.ring(R - 1.4 * u, k.px(0.9, 0.5), `rgba(238,242,255,${(0.6 + 0.4 * S.flash).toFixed(3)})`, '#7dd3fc', 5 * u);
-    // every line of lightning is drawn twice: a wide blue one, a thin white one on top
-    const stroke = (pts, alpha, wide) => {
-      for (const [w, col, blur] of [[k.px(2.8 * wide, 1.3), `rgba(125,211,252,${(0.9 * alpha).toFixed(3)})`, 14 * u], [k.px(1.1 * wide, 0.6), `rgba(255,255,255,${alpha.toFixed(3)})`, 4 * u]]) {
+    // every line of lightning is drawn twice: a wide blue one, a thin white
+    // one on top. `fromSky`: it melts into the dark over the top tenth of the
+    // canvas instead of being cut off flat (the line itself fades, so
+    // whatever else is drawn up there is left alone)
+    const stroke = (pts, alpha, wide, fromSky = false) => {
+      for (const [w, rgb, a, blur] of [[k.px(2.8 * wide, 1.3), '125,211,252', 0.9 * alpha, 14 * u], [k.px(1.1 * wide, 0.6), '255,255,255', alpha, 4 * u]]) {
+        let col = `rgba(${rgb},${a.toFixed(3)})`;
+        if (fromSky) {
+          const g = ctx.createLinearGradient(0, 0, 0, k.C * 0.1);
+          g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(1, col);
+          col = g;
+        }
         ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = w; ctx.strokeStyle = col; ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = blur;
         ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); ctx.restore();
       }
@@ -479,14 +489,9 @@ const DRAWERS = {
     // the bolt from the sky, fading where it leaves the canvas, and its hit
     if (S.strike && S.strike.life > 0) {
       const al = Math.min(1, S.strike.life * 1.5);
-      S.strike.lines.forEach((pts, i) => stroke(pts, al * (i ? 0.8 : 1), i ? 1 : 2.2));
+      S.strike.lines.forEach((pts, i) => stroke(pts, al * (i ? 0.8 : 1), i ? 1 : 2.2, true));
       const [hx, hy] = S.strike.hit;
       k.glow(hx, hy, k.px(24, 8), '224,242,254', al);
-      // nothing cut off flat at the top: the first stretch melts into the dark
-      ctx.save(); ctx.globalCompositeOperation = 'destination-out';
-      const g = ctx.createLinearGradient(0, 0, 0, k.C * 0.1);
-      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, k.C, k.C * 0.1); ctx.restore();
     }
     if (!k.still) {
       S.parts = S.parts.filter((p) => p.life > 0);
@@ -2670,6 +2675,491 @@ const DRAWERS = {
     for (const s of k.fixed(6, () => ({ a: rnd(TAU), r: rnd(8, 28) * u, ph: rnd(TAU) }))) {
       k.star4(c + Math.cos(s.a) * (R + s.r), c + Math.sin(s.a) * (R + s.r), k.px(8, 3), t + s.ph, '#fef3c7', Math.max(0, Math.sin(t * 2.2 + s.ph)));
     }
+  },
+
+  // ── 十階框 (titleRules APEX_FRAMES): a family's last step ──────────
+  // Each is the family's themed frame grown up: the themed frame is drawn
+  // whole (it punches the face out), with more behind it and in front.
+  // What is added keeps to its own state keys and never crosses the face.
+
+  // 黃金鄉 (贏下累積 Ⅹ): 黃金律 with pillars of golden light behind, a waterfall
+  // of coins down each side and a heap of treasure underfoot
+  eldorado(k, t) {
+    const { ctx, c, u, R } = k;
+    const lt = k.still ? 1.2 : t;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = -3; i <= 3; i++) {
+      const a = -Math.PI / 2 + i * 0.21 + 0.03 * Math.sin(lt * 0.7 + i);
+      const half = 0.055 * (1 + 0.3 * Math.sin(lt * 1.9 + i * 1.7));
+      const len = R + k.px(50, 16) * (1 - Math.abs(i) * 0.08);
+      const g = ctx.createRadialGradient(c, c, R * 0.9, c, c, len);
+      g.addColorStop(0, `rgba(255,214,90,${0.46 - Math.abs(i) * 0.08})`); g.addColorStop(1, 'rgba(255,214,90,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, len, a - half, a + half); ctx.closePath(); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // a coin seen at an angle: `spin` turns it edge-on and back
+    const coin = (x, y, s, spin, alpha) => {
+      if (alpha <= 0) return;
+      const w = Math.max(Math.abs(Math.cos(spin)) * s, s * 0.16);
+      ctx.save(); ctx.globalAlpha = Math.min(1, alpha); ctx.translate(x, y);
+      const g = ctx.createLinearGradient(-w, -s, w, s);
+      g.addColorStop(0, '#fff7c2'); g.addColorStop(0.5, '#facc15'); g.addColorStop(1, '#b45309');
+      ctx.fillStyle = g; ctx.strokeStyle = '#92400e'; ctx.lineWidth = Math.max(0.5 * u, 0.3);
+      ctx.beginPath(); ctx.ellipse(0, 0, w, s, 0, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore();
+    };
+    // the waterfall: coins pouring from over the head down both sides
+    for (const f of k.fixed(34, (i) => ({ side: i % 2 ? 1 : -1, ph: rnd(1), r: rnd(38, 48), sp: rnd(0.14, 0.24), spin: rnd(TAU) }), 'eldoradoFall')) {
+      const q = (lt * f.sp + f.ph) % 1;
+      const [x, y] = k.at(-Math.PI / 2 + f.side * (0.28 + q * q * 2.5), R + f.r * u);
+      coin(x, y, k.px(3.8, 1.4), f.spin + lt * 7, Math.sin(q * Math.PI) ** 0.6 * k.edge(x, y));
+    }
+    DRAWERS.coin(k, t);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    // the heap underfoot: three rows of coins lying flat, jewels on top
+    const sp = k.px(8.4, 2.8);
+    const rx = k.px(5.6, 1.9);
+    const ry = k.px(2.4, 0.85);
+    const baseY = c + R + k.px(19, 6.3);
+    [7, 5, 3].forEach((n, row) => {
+      for (let j = 0; j < n; j++) {
+        const x = c + (j - (n - 1) / 2) * sp;
+        const y = baseY - row * k.px(4.4, 1.5);
+        ctx.fillStyle = '#92400e'; ctx.beginPath(); ctx.ellipse(x, y + ry * 0.7, rx, ry, 0, 0, TAU); ctx.fill();
+        const g = ctx.createLinearGradient(x - rx, y, x + rx, y);
+        g.addColorStop(0, '#f59e0b'); g.addColorStop(0.45, '#fff3b0'); g.addColorStop(1, '#d97706');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill();
+      }
+    });
+    const topY = baseY - 3 * k.px(4.4, 1.5);
+    k.suit(3, c - sp * 0.95, topY + k.px(1, 0.3), k.px(5, 1.8), '#fb7185');
+    k.suit(3, c, topY - k.px(2, 0.7), k.px(6.2, 2.2), '#60a5fa');
+    k.suit(3, c + sp * 0.95, topY + k.px(1, 0.3), k.px(5, 1.8), '#34d399');
+    ctx.globalCompositeOperation = 'lighter';
+    k.glow(c, baseY - k.px(4, 1.3), k.px(30, 10), '255,200,60', 0.3 + 0.08 * Math.sin(lt * 3));
+    for (let i = 0; i < 6; i++) {
+      const tw = Math.max(0, Math.sin(lt * 3.1 + i * 2.2));
+      k.star4(c + (i - 2.5) * sp * 1.25, baseY - ((i * 7) % 5) * k.px(2.2, 0.75), k.px(5.5, 2), lt + i, '#fffbeb', tw);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  },
+
+  // 千本櫻 (贊助累積 Ⅹ): 落英繽紛 under two boughs in full bloom arching
+  // overhead, with a storm of petals winding out round it
+  sakura(k, t) {
+    const { ctx, u, R } = k;
+    const lt = k.still ? 1.2 : t;
+    // a bough from low on one side up over the head: angle and radius along it
+    const boughA = (side, q) => -Math.PI / 2 + side * (2.25 - q * 2.05);
+    const boughR = (q) => R + k.px(20, 5.6) + Math.sin(q * Math.PI) * k.px(15, 4.2) + q * k.px(5, 1.4);
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#5b3a2e';
+    for (const side of [-1, 1]) {
+      ctx.lineWidth = k.px(3.2, 1.2);
+      ctx.beginPath();
+      for (let j = 0; j <= 14; j++) {
+        const [x, y] = k.at(boughA(side, j / 14), boughR(j / 14));
+        if (j) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+      ctx.lineWidth = k.px(1.5, 0.6);
+      for (let j = 2; j <= 12; j += 2) {
+        const q = j / 14;
+        const [x0, y0] = k.at(boughA(side, q), boughR(q));
+        const [x1, y1] = k.at(boughA(side, q) - side * 0.13, boughR(q) + k.px(11, 3) * (j % 4 ? 1 : -0.65));
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+    }
+    ctx.restore();
+    // the bloom: clouds of pink along the boughs, some with a flower you can count the petals of
+    const TONES = ['255,183,197', '255,209,220', '251,113,133'];
+    const blooms = k.fixed(60, (i) => ({ side: i % 2 ? 1 : -1, q: rnd(0.06, 1), dr: rnd(-9, 13), s: rnd(5.5, 10.5), tone: i % 3, ph: rnd(TAU) }), 'sakuraBloom');
+    ctx.globalCompositeOperation = 'lighter';
+    for (const b of blooms) {
+      const [x, y] = k.at(boughA(b.side, b.q) + 0.012 * Math.sin(lt * 1.1 + b.ph), boughR(b.q) + b.dr * u);
+      k.glow(x, y, Math.max(b.s * u, b.s * 0.36), TONES[b.tone], 0.5 * k.edge(x, y));
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    blooms.forEach((b, i) => {
+      if (i % 3) return;
+      const [x, y] = k.at(boughA(b.side, b.q) + 0.012 * Math.sin(lt * 1.1 + b.ph), boughR(b.q) + b.dr * u);
+      const s = k.px(3, 1.1);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(b.ph); ctx.globalAlpha = k.edge(x, y);
+      ctx.fillStyle = '#ffe4ec';
+      for (let p = 0; p < 5; p++) { ctx.rotate(TAU / 5); ctx.beginPath(); ctx.ellipse(s * 0.75, 0, s * 0.62, s * 0.42, 0, 0, TAU); ctx.fill(); }
+      ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(0, 0, s * 0.3, 0, TAU); ctx.fill();
+      ctx.restore();
+    });
+    // the storm: petals winding outward
+    for (let i = 0; i < 40; i++) {
+      const q = (lt * 0.22 + i / 40) % 1;
+      const a = lt * 1.2 + i * 0.47 + q * 2.4;
+      const [x, y] = k.at(a, R + k.px(7, 2.4) + q * k.px(42, 14));
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a + lt * 3 + i);
+      ctx.fillStyle = `rgba(255,${205 + (i % 3) * 15},${218 + (i % 2) * 14},${(Math.sin(q * Math.PI) * 0.9 * k.edge(x, y)).toFixed(3)})`;
+      k.leaf(k.px(6.5, 2.4), k.px(1.9, 0.7), 0.5); ctx.fill(); ctx.restore();
+    }
+    DRAWERS.petal(k, t);
+  },
+
+  // 花火祭 (單場最多贏 Ⅹ): 煙火大會 under a curtain of golden willow, with three
+  // great shells of two rings each going off in turn
+  hanabi(k, t) {
+    const { ctx, u, R } = k;
+    const lt = k.still ? 1.6 : t;
+    ctx.globalCompositeOperation = 'lighter';
+    // 垂柳: strands of gold falling from an arc overhead, shimmering as they go
+    for (const s of k.fixed(24, (i) => ({ a: -Math.PI / 2 + (i - 11.5) * 0.14 + rnd(-0.03, 0.03), r: rnd(40, 50), len: 9 + Math.floor(rnd(7)), ph: rnd(TAU), sp: rnd(0.5, 0.9) }), 'hanabiWillow')) {
+      const [x0, y0] = k.at(s.a, R + s.r * u);
+      const fall = (lt * s.sp + s.ph) % 1;
+      for (let j = 0; j < s.len; j++) {
+        const d = (j + fall) / s.len;
+        const x = x0 + Math.sin(lt * 1.5 + s.ph + j * 0.4) * 0.9 * u;
+        const y = y0 + (j + fall) * k.px(3.7, 1.25);
+        k.glow(x, y, k.px(3.8, 1.3), d < 0.3 ? '255,236,170' : '255,190,70', (1 - d) * (0.5 + 0.5 * Math.abs(Math.sin(lt * 9 + j * 1.7 + s.ph))) * k.edge(x, y));
+      }
+    }
+    // the great shells: an outer ring in colour, a white one inside, both sagging as they fade
+    const SHELLS = [[-2.45, '255,120,170'], [-Math.PI / 2, '255,214,90'], [-0.69, '120,200,255']];
+    SHELLS.forEach(([a, rgb], n) => {
+      const q = ((lt + n * 0.9) % 2.7) / 2.7;
+      if (q >= 0.78) return;
+      const p = q / 0.78;
+      const grow = 1 - (1 - p) ** 3;
+      const fade = 1 - p * p;
+      const [sx, sy] = k.at(a, R + k.px(31, 10.3));
+      k.glow(sx, sy, k.px(20, 6.6) * (0.4 + grow), rgb, 0.28 * fade);
+      for (const [count, scale, col] of [[18, 1, rgb], [10, 0.55, '255,255,255']]) {
+        for (let i = 0; i < count; i++) {
+          const da = (i * TAU) / count + n;
+          for (let tr = 0; tr < 3; tr++) {
+            const rad = k.px(19, 6.3) * scale * grow * (1 - tr * 0.13);
+            const x = sx + Math.cos(da) * rad;
+            const y = sy + Math.sin(da) * rad + grow * grow * k.px(4.5, 1.5);
+            k.glow(x, y, k.px(3.2, 1.15) * (1 - tr * 0.22), col, fade * (tr ? 0.4 / tr : 1) * k.edge(x, y));
+          }
+        }
+      }
+    });
+    DRAWERS.firework(k, t);
+  },
+
+  // 天隕 (單場贊助最多 Ⅹ): 流星雨 with one great comet circling close, its tail
+  // wrapped half way round, and a ring of light each time it comes over the top
+  starfall(k, t) {
+    const { ctx, R } = k;
+    const lt = k.still ? 2.2 : t;
+    ctx.globalCompositeOperation = 'lighter';
+    const head = lt * 1.05;
+    const orbit = R + k.px(31, 10.3);
+    // each time the head passes overhead the sky rings with it
+    const over = (((head + Math.PI / 2) % TAU) + TAU) % TAU / TAU;
+    if (!k.still && over < 0.09) {
+      const q = over / 0.09;
+      k.ring(R + q * k.px(44, 14.5), k.px(2.6 * (1 - q) + 0.5, 0.6), `rgba(186,230,253,${(0.7 * (1 - q)).toFixed(3)})`, '#7dd3fc', k.px(9, 3));
+    }
+    for (let j = 46; j >= 1; j--) {
+      const q = j / 46;
+      const [x, y] = k.at(head - q * 2.7, orbit + q * k.px(7, 2.3) + Math.sin(lt * 2 + j * 0.35) * q * k.px(3, 1));
+      k.glow(x, y, k.px(14, 4.7) * (1 - q * 0.5), q < 0.22 ? '224,242,254' : q < 0.6 ? '125,211,252' : '99,102,241', 0.5 * (1 - q) ** 1.4 * k.edge(x, y));
+    }
+    // dust left glittering along the tail
+    for (const d of k.fixed(22, () => ({ q: rnd(0.08, 1), dr: rnd(-9, 9), ph: rnd(TAU), s: rnd(3, 5.5) }), 'starfallDust')) {
+      const [x, y] = k.at(head - d.q * 2.7, orbit + d.q * k.px(7, 2.3) + k.px(d.dr, d.dr * 0.33));
+      k.star4(x, y, Math.max(k.px(d.s), 1.5), lt + d.ph, '#e0f2fe', Math.max(0, Math.sin(lt * 5 + d.ph)) * (1 - d.q) * k.edge(x, y));
+    }
+    const [hx, hy] = k.at(head, orbit);
+    k.glow(hx, hy, k.px(27, 9), '186,230,253', 0.5 * k.edge(hx, hy));
+    k.glow(hx, hy, k.px(14, 4.7), '255,255,255', 0.95 * k.edge(hx, hy));
+    k.star4(hx, hy, k.px(17, 5.6), lt * 2, '#ffffff', 0.9 * k.edge(hx, hy));
+    DRAWERS.meteor(k, t);
+  },
+
+  // 雷神 (起伏 Ⅹ): 雷霆 under a bank of storm cloud, with the thunder god's ring
+  // of drums overhead: each drum struck in turn sends a bolt down onto the ring
+  raijin(k, t) {
+    const { ctx, c, u, R, S } = k;
+    const lt = k.still ? 0.9 : t;
+    const flash = Math.min(1, S.flash || 0);
+    const DRUMS = 7;
+    const drumR = R + k.px(40, 11.6);
+    const drumA = (i) => -Math.PI * 0.93 + (i * Math.PI * 0.86) / (DRUMS - 1);
+    // the cloud bank: dark, lit from inside when the lightning goes
+    for (const p of k.fixed(22, (i) => ({ a: -Math.PI * 1.08 + (i * Math.PI * 1.16) / 21 + rnd(-0.05, 0.05), r: rnd(18, 29), s: rnd(13, 19), ph: rnd(TAU) }), 'raijinCloud')) {
+      const [x, y] = k.at(p.a + 0.02 * Math.sin(lt * 0.4 + p.ph), R + p.r * u);
+      const s = Math.max(p.s * u, p.s * 0.34);
+      ctx.globalCompositeOperation = 'source-over';
+      // flat and soft-edged, so the puffs run together into one bank
+      const g = ctx.createRadialGradient(x, y, s * 0.2, x, y, s);
+      g.addColorStop(0, 'rgba(76,90,114,.96)'); g.addColorStop(0.6, 'rgba(62,75,98,.9)'); g.addColorStop(1, 'rgba(51,65,85,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, s, 0, TAU); ctx.fill();
+      ctx.globalCompositeOperation = 'lighter';
+      k.glow(x, y, s * 1.1, '186,230,253', 0.03 + 0.5 * flash + 0.3 * Math.max(0, Math.sin(lt * 5 + p.ph * 3)) ** 8);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // the hoop the drums hang on
+    ctx.save(); ctx.strokeStyle = 'rgba(212,160,23,.8)'; ctx.lineWidth = k.px(1.3, 0.6); ctx.shadowColor = '#fbbf24'; ctx.shadowBlur = 4 * u;
+    ctx.beginPath(); ctx.arc(c, c, drumR, drumA(0), drumA(DRUMS - 1)); ctx.stroke(); ctx.restore();
+    const BEAT = 3.2; // drums a second
+    const struck = Math.floor(lt * BEAT) % DRUMS;
+    const ringing = k.still ? 0.6 : 1 - ((lt * BEAT) % 1);
+    // the bolt off the struck drum: made when the drum is hit, kept until it fades
+    const boltFrom = (i) => {
+      const [x0, y0] = k.at(drumA(i), drumR);
+      const [x1, y1] = k.at(drumA(i) + rnd(-0.12, 0.12), R);
+      const pts = [];
+      for (let j = 0; j <= 6; j++) {
+        const wander = j && j < 6 ? 3.6 * u : 0;
+        pts.push([x0 + ((x1 - x0) * j) / 6 + rnd(-wander, wander), y0 + ((y1 - y0) * j) / 6 + rnd(-wander, wander)]);
+      }
+      return { pts, life: 1 };
+    };
+    if (k.still) S.raijinBolt ||= boltFrom(3);
+    else {
+      const n = Math.floor(lt * BEAT);
+      if (S.raijinBeat !== n) { S.raijinBeat = n; S.raijinBolt = boltFrom(struck); }
+      else if (S.raijinBolt) S.raijinBolt.life -= 0.14;
+    }
+    if (S.raijinBolt && S.raijinBolt.life > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (const [w, col, blur] of [[k.px(2.6, 1.2), `rgba(125,211,252,${(0.9 * S.raijinBolt.life).toFixed(3)})`, 12 * u], [k.px(1, 0.55), `rgba(255,255,255,${S.raijinBolt.life.toFixed(3)})`, 4 * u]]) {
+        ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = w; ctx.strokeStyle = col; ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = blur;
+        ctx.beginPath(); S.raijinBolt.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); ctx.restore();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    // the drums, each with its three-comma crest turning
+    for (let i = 0; i < DRUMS; i++) {
+      const [x, y] = k.at(drumA(i), drumR);
+      const hit = i === struck ? ringing : 0;
+      const s = k.px(6.6, 2.4) * (1 + 0.2 * hit);
+      if (hit) { ctx.globalCompositeOperation = 'lighter'; k.glow(x, y, s * 2.6, '254,240,138', 0.7 * hit); ctx.globalCompositeOperation = 'source-over'; }
+      ctx.save(); ctx.translate(x, y);
+      const g = ctx.createRadialGradient(-s * 0.3, -s * 0.3, s * 0.1, 0, 0, s);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#cbd5e1');
+      ctx.fillStyle = g; ctx.strokeStyle = '#d4a017'; ctx.lineWidth = k.px(1.6, 0.7); ctx.shadowColor = '#fbbf24'; ctx.shadowBlur = (3 + 8 * hit) * u;
+      ctx.beginPath(); ctx.arc(0, 0, s, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 0; ctx.rotate(lt * 1.6 + i);
+      ctx.fillStyle = '#1e3a8a'; ctx.strokeStyle = '#1e3a8a'; ctx.lineWidth = Math.max(s * 0.2, 0.5); ctx.lineCap = 'round';
+      for (let m = 0; m < 3; m++) {
+        ctx.rotate(TAU / 3);
+        ctx.beginPath(); ctx.arc(s * 0.36, 0, s * 0.2, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, s * 0.5, 0.25, 1.35); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    DRAWERS.thunder(k, t);
+  },
+
+  // 明鏡 (穩健 Ⅹ): 止水 under a full moon, its reflection broken on the water
+  // below, lotuses opening and closing, and a koi grown into a golden dragon
+  mirror(k, t) {
+    const { ctx, c, R } = k;
+    const lt = k.still ? 1.4 : t;
+    const mr = k.px(11, 3.3);
+    const my = c - R - k.px(33, 9.2);
+    ctx.globalCompositeOperation = 'lighter';
+    // the halo stops short of the canvas edge, or it would be cut off flat
+    k.glow(c, my, Math.min(mr * 3.3, my - 1), '226,232,240', 0.34 + 0.05 * Math.sin(lt * 1.2));
+    ctx.globalCompositeOperation = 'source-over';
+    const g = ctx.createRadialGradient(c - mr * 0.3, my - mr * 0.3, mr * 0.1, c, my, mr);
+    g.addColorStop(0, '#fffef5'); g.addColorStop(0.7, '#f1f5f9'); g.addColorStop(1, '#cbd5e1');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, my, mr, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(148,163,184,.4)';
+    for (const [dx, dy, s] of [[0.3, -0.2, 0.2], [-0.35, 0.25, 0.26], [0.2, 0.42, 0.14]]) { ctx.beginPath(); ctx.arc(c + dx * mr, my + dy * mr, s * mr, 0, TAU); ctx.fill(); }
+    // the water below: rings spreading, the moon lying on it in slices
+    const wy = c + R + k.px(22, 5.2);
+    ctx.globalCompositeOperation = 'lighter';
+    for (let n = 0; n < 3; n++) {
+      const q = (lt * 0.26 + n / 3) % 1;
+      ctx.save(); ctx.strokeStyle = `rgba(186,230,253,${(0.5 * (1 - q)).toFixed(3)})`; ctx.lineWidth = k.px(0.9, 0.5);
+      ctx.beginPath(); ctx.ellipse(c, wy + k.px(8, 2.2), Math.max(q * k.px(46, 13), 0.5), Math.max(q * k.px(9, 2.6), 0.2), 0, 0, TAU); ctx.stroke(); ctx.restore();
+    }
+    for (let j = 0; j < 9; j++) {
+      const w = mr * (1.05 - Math.abs(j - 3.5) * 0.13) * (1 + 0.22 * Math.sin(lt * 2.4 + j * 1.3));
+      ctx.fillStyle = `rgba(241,245,249,${(0.55 - j * 0.04).toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(c + Math.sin(lt * 1.7 + j * 0.9) * k.px(2.2, 0.7), wy + j * k.px(2.9, 0.8), Math.max(w, 0.5), k.px(1, 0.4), 0, 0, TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // lotuses either side, opening and closing
+    const lotus = (x, y, s, open) => {
+      ctx.save(); ctx.translate(x, y);
+      ctx.fillStyle = 'rgba(34,197,94,.8)'; ctx.beginPath(); ctx.ellipse(0, s * 0.14, s * 0.95, s * 0.22, 0, 0, TAU); ctx.fill();
+      for (const [n, col, len] of [[7, 'rgba(244,114,182,.92)', 1], [5, 'rgba(253,226,236,.96)', 0.74]]) {
+        for (let p = 0; p < n; p++) {
+          ctx.save(); ctx.rotate(-Math.PI / 2 + (p - (n - 1) / 2) * (0.16 + 0.28 * open));
+          ctx.fillStyle = col; k.leaf(s * len, s * 0.17, 0.45); ctx.fill(); ctx.restore();
+        }
+      }
+      ctx.restore();
+    };
+    lotus(c - k.px(30, 10), c + R + k.px(15, 5), k.px(9, 3.2), 0.5 + 0.5 * Math.sin(lt * 0.7));
+    lotus(c + k.px(30, 10), c + R + k.px(15, 5), k.px(9, 3.2), 0.5 + 0.5 * Math.sin(lt * 0.7 + 2));
+    // the dragon: a long golden body weaving round, bright at the head
+    ctx.globalCompositeOperation = 'lighter';
+    const hd = -lt * 0.7;
+    for (let j = 48; j >= 0; j--) {
+      const a = hd + j * 0.052;
+      const [x, y] = k.at(a, R + k.px(41, 11.6) + Math.sin(a * 3 + lt * 2.2) * k.px(4.5, 1.3));
+      const q = 1 - j / 48;
+      k.glow(x, y, k.px(7.4, 2.6) * (0.3 + 0.7 * q), j < 4 ? '255,251,235' : j % 6 === 0 ? '251,146,60' : '253,224,71', (0.22 + 0.62 * q) * k.edge(x, y));
+    }
+    const [dx, dy] = k.at(hd, R + k.px(41, 11.6) + Math.sin(hd * 3 + lt * 2.2) * k.px(4.5, 1.3));
+    k.glow(dx, dy, k.px(13, 4.4), '255,236,170', 0.7 * k.edge(dx, dy));
+    k.star4(dx, dy, k.px(11, 3.8), lt, '#fffbeb', 0.95 * k.edge(dx, dy));
+    ctx.globalCompositeOperation = 'source-over';
+    DRAWERS.zen(k, t);
+  },
+
+  // 海皇 (擊殺 Ⅹ): 怒濤 with the sea god's trident raised behind the head,
+  // charging up to a flare at its points, and water leaping in arcs round it
+  poseidon(k, t) {
+    const { ctx, c, u, R } = k;
+    const lt = k.still ? 2.95 : t;
+    const charge = (lt % 3.4) / 3.4;
+    const base = c - R + k.px(5, 1.6);
+    const top = c - R - k.px(46, 12.4);
+    const w = k.px(16, 5.4);
+    const neck = c - R - k.px(25, 6.8);
+    const tipC = top + k.px(7, 2.3);
+    const tipS = top + k.px(13, 4.3);
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.shadowColor = '#fde68a'; ctx.shadowBlur = 8 * u;
+    const gold = ctx.createLinearGradient(c - w, 0, c + w, 0);
+    gold.addColorStop(0, '#b45309'); gold.addColorStop(0.3, '#fde68a'); gold.addColorStop(0.5, '#fffbeb'); gold.addColorStop(0.7, '#fde68a'); gold.addColorStop(1, '#b45309');
+    ctx.strokeStyle = gold; ctx.fillStyle = gold; ctx.lineWidth = k.px(3.8, 1.4);
+    ctx.beginPath(); ctx.moveTo(c, base); ctx.lineTo(c, tipC); ctx.stroke();
+    for (const s of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(c, neck);
+      ctx.quadraticCurveTo(c + s * w, neck + k.px(1.5, 0.5), c + s * w, neck - k.px(9, 3));
+      ctx.lineTo(c + s * w, tipS); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.moveTo(c - w * 0.55, neck + k.px(4, 1.3)); ctx.lineTo(c + w * 0.55, neck + k.px(4, 1.3)); ctx.stroke();
+    const barb = (x, y, s) => {
+      ctx.beginPath(); ctx.moveTo(x, y - s * 1.6); ctx.lineTo(x + s * 0.85, y + s * 0.55); ctx.lineTo(x, y + s * 0.1); ctx.lineTo(x - s * 0.85, y + s * 0.55); ctx.closePath(); ctx.fill();
+    };
+    barb(c, tipC, k.px(5.4, 1.9)); barb(c - w, tipS, k.px(4.4, 1.6)); barb(c + w, tipS, k.px(4.4, 1.6));
+    ctx.restore();
+    // the charge: light climbing the shaft, then all three points flaring
+    ctx.globalCompositeOperation = 'lighter';
+    if (charge < 0.8) k.glow(c, base + (tipC - base) * (charge / 0.8), k.px(9, 3), '103,232,249', 0.8);
+    const flare = charge < 0.8 ? 0.15 : Math.sin(((charge - 0.8) / 0.2) * Math.PI);
+    for (const [x, y] of [[c, tipC], [c - w, tipS], [c + w, tipS]]) {
+      k.glow(x, y - k.px(4, 1), k.px(11, 2.6) * (0.6 + flare), '165,243,252', 0.3 + 0.6 * flare);
+      k.star4(x, y - k.px(5, 1.2), k.px(9, 2.3) * (0.5 + flare), lt * 1.5, '#ecfeff', 0.25 + 0.75 * flare);
+    }
+    // water leaping round the avatar in arcs
+    for (let n = 0; n < 4; n++) {
+      const q = (lt * 0.42 + n / 4) % 1;
+      const a0 = (n * TAU) / 4 + 0.6 + Math.floor(lt * 0.42 + n / 4) * 1.1;
+      for (let j = 0; j < 11; j++) {
+        const qq = q - j * 0.022;
+        if (qq < 0) continue;
+        const [x, y] = k.at(a0 + qq * 0.95, R + k.px(9, 3) + Math.sin(qq * Math.PI) * k.px(30, 10));
+        k.glow(x, y, k.px(5.2, 1.8) * (1 - j * 0.06), j ? '56,189,248' : '236,254,255', (j ? 0.5 : 0.95) * (1 - j / 11) * Math.sin(qq * Math.PI) ** 0.5 * k.edge(x, y));
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    DRAWERS.tide(k, t);
+  },
+
+  // 百鬼夜行 (被收頭 Ⅹ): 幽魂 inside a ring of paper lanterns, with a long
+  // procession of little spirits filing round the other way
+  hyakki(k, t) {
+    const { ctx, u, R } = k;
+    const lt = k.still ? 1.2 : t;
+    const LANTERNS = 9;
+    for (let i = 0; i < LANTERNS; i++) {
+      const a = (i * TAU) / LANTERNS + lt * 0.22;
+      const [x, y] = k.at(a, R + k.px(39, 10.6) + Math.sin(lt * 1.6 + i * 2.2) * k.px(2.2, 0.6));
+      const w = k.px(6.4, 2.3);
+      const h = k.px(8.2, 2.9);
+      const lit = 0.75 + 0.25 * Math.sin(lt * 5 + i * 1.9);
+      const edge = k.edge(x, y);
+      ctx.globalCompositeOperation = 'lighter';
+      k.glow(x, y, h * 2.7, '255,120,40', 0.42 * lit * edge);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(lt * 1.3 + i) * 0.14); ctx.globalAlpha = edge;
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, h);
+      g.addColorStop(0, '#fff3c4'); g.addColorStop(0.45, i % 3 ? '#f97316' : '#ef4444'); g.addColorStop(1, '#7f1d1d');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, w, h, 0, 0, TAU); ctx.fill();
+      // its ribs, its two caps and the tassel
+      ctx.strokeStyle = 'rgba(69,10,10,.55)'; ctx.lineWidth = Math.max(0.5 * u, 0.3);
+      for (const f of [-0.5, 0, 0.5]) {
+        const hw = w * Math.sqrt(1 - f * f);
+        ctx.beginPath(); ctx.moveTo(-hw, f * h); ctx.lineTo(hw, f * h); ctx.stroke();
+      }
+      ctx.fillStyle = '#1c1917';
+      const cap = Math.max(h * 0.16, 0.5);
+      ctx.fillRect(-w * 0.5, -h - cap * 0.6, w, cap); ctx.fillRect(-w * 0.5, h - cap * 0.4, w, cap);
+      ctx.strokeStyle = '#fbbf24'; ctx.beginPath(); ctx.moveTo(0, h + cap * 0.6); ctx.lineTo(0, h + cap * 0.6 + h * 0.5); ctx.stroke();
+      ctx.restore();
+    }
+    // the procession: spirits of every colour, one behind another
+    ctx.globalCompositeOperation = 'lighter';
+    const HUES = ['94,234,212', '196,181,253', '134,239,172', '253,186,116'];
+    for (let i = 0; i < 16; i++) {
+      const a = -lt * 0.6 + i * 0.21;
+      const r = R + k.px(27, 9) + Math.sin(lt * 3 + i * 1.1) * k.px(3, 1);
+      k.comet(a, r, { n: 6, step: -0.05, size: i % 3 ? 4.2 : 5.6, rgb: HUES[i % 4], alpha: 0.8 });
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    DRAWERS.ghost(k, t);
+  },
+
+  // 命運之輪 (神秘頭獎 Ⅹ): 神秘寶藏 on a great wheel of fortune: it spins, slows
+  // and stops with a suit under the pointer, which lights up
+  fortune(k, t) {
+    const { ctx, c, u, R } = k;
+    const lt = k.still ? 2.6 : t;
+    const SEG = 12;
+    const TURN = 3.2;
+    const stride = (TAU * 5) / SEG; // five slices a turn
+    const p = (lt % TURN) / TURN;
+    const e = Math.min(1, p / 0.62);
+    const ease = e < 0.5 ? 4 * e * e * e : 1 - ((-2 * e + 2) ** 3) / 2;
+    // at rest a slice sits centred under the pointer at the top
+    const rot = (Math.floor(lt / TURN) + ease) * stride - Math.PI / 2 - Math.PI / SEG;
+    const rIn = R + k.px(31, 9);
+    const rOut = R + k.px(45, 13);
+    const rest = p > 0.62 ? Math.min(1, (p - 0.62) / 0.3) : -1; // 0 → 1 while it rests, -1 while it spins
+    ctx.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < SEG; i++) {
+      const a0 = rot + (i * TAU) / SEG;
+      const a1 = a0 + TAU / SEG;
+      ctx.fillStyle = i % 4 === 0 ? 'rgba(161,98,7,.9)' : i % 2 ? 'rgba(88,28,135,.88)' : 'rgba(49,46,129,.88)';
+      ctx.beginPath(); ctx.arc(c, c, rOut, a0, a1); ctx.arc(c, c, rIn, a1, a0, true); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(253,224,71,.7)'; ctx.lineWidth = k.px(0.8, 0.45); ctx.stroke();
+      // the slice under the pointer, once the wheel has stopped
+      const mid = (((a0 + a1) / 2 + Math.PI / 2) % TAU + TAU) % TAU;
+      if (rest >= 0 && (mid < 0.01 || mid > TAU - 0.01)) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(253,224,71,${(0.55 * (1 - rest) + 0.15).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(c, c, rOut, a0, a1); ctx.arc(c, c, rIn, a1, a0, true); ctx.closePath(); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      const [sx, sy] = k.at((a0 + a1) / 2, (rIn + rOut) / 2);
+      k.suit(i % 4, sx, sy, k.px(3.7, 1.35), i % 4 === 1 || i % 4 === 3 ? '#fb7185' : '#e2e8f0');
+      const [px, py] = k.at(a0, rOut);
+      ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(px, py, k.px(1.5, 0.6), 0, TAU); ctx.fill();
+    }
+    k.ring(rOut, k.px(1.7, 0.75), '#d4a017', '#fbbf24', 5 * u);
+    k.ring(rIn, k.px(1, 0.5), 'rgba(212,160,23,.75)');
+    // the pointer, ticking against the pegs while the wheel turns
+    ctx.save(); ctx.translate(c, c - rOut - k.px(3.5, 0.4)); ctx.rotate(rest < 0 ? Math.sin(rot * SEG) * 0.3 : 0);
+    ctx.fillStyle = '#fde047'; ctx.strokeStyle = '#92400e'; ctx.lineWidth = k.px(0.8, 0.4); ctx.shadowColor = '#fbbf24'; ctx.shadowBlur = 5 * u;
+    const pw = k.px(3.8, 1.1);
+    ctx.beginPath(); ctx.moveTo(-pw, -pw * 0.6); ctx.lineTo(pw, -pw * 0.6); ctx.lineTo(0, pw * 2.2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    // a win: stars thrown out from under the pointer
+    if (rest >= 0 && rest < 1) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 8; i++) {
+        const a = -Math.PI / 2 + (i - 3.5) * 0.3;
+        k.star4(c + Math.cos(a) * rest * k.px(18, 6), c - (rIn + rOut) / 2 + Math.sin(a) * rest * k.px(18, 6) + k.px(4, 1.3), k.px(6, 2.2) * (1 - rest * 0.5), lt * 3 + i, '#fef9c3', 1 - rest);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    DRAWERS.mystery(k, t);
   },
 };
 

@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import {
-  ALL_FRAME_IDS, CROWN_FRAMES, CROWN_FRAME_IDS, FRAME_IDS, THEME_FRAME_IDS,
+  ALL_FRAME_IDS, APEX_FRAME_IDS, CROWN_FRAMES, CROWN_FRAME_IDS, FRAME_IDS, THEME_FRAME_IDS,
   earnedCrownFrames, getCrownFrame, isFrameEarned, resolveFrame, resolveDisplay,
   validateTitlePrefs, effectiveDisplay, buildCrownUpdate, sameDisplay,
 } from '../functions/src/utils/titleRules.js';
@@ -27,7 +27,7 @@ describe('王座框', () => {
   it('the catalog: one frame per crown, ids apart from every other frame, each with a drawing and a name', () => {
     expect(CROWN_FRAMES.map((f) => f.crown).sort()).toEqual([...CROWN_IDS].sort());
     expect(CROWN_FRAME_IDS).toEqual(CROWN_FRAMES.map((f) => f.id));
-    expect(ALL_FRAME_IDS).toEqual([...FRAME_IDS, ...THEME_FRAME_IDS, ...CROWN_FRAME_IDS]);
+    expect(ALL_FRAME_IDS).toEqual([...FRAME_IDS, ...THEME_FRAME_IDS, ...APEX_FRAME_IDS, ...CROWN_FRAME_IDS]);
     expect(new Set(ALL_FRAME_IDS).size).toBe(ALL_FRAME_IDS.length);
     for (const f of CROWN_FRAMES) {
       expect(getCrownFrame(f.id)).toBe(f);

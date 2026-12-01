@@ -196,7 +196,7 @@
             </button>
           </div>
 
-          <!-- 主題框 and 王座框: shown only when picked; a group with nothing to
+          <!-- 主題框, 十階框 and 王座框: shown only when picked; a group with nothing to
                show says so and points at the 圖鑑 -->
           <template v-for="group in specialFrameGroups" :key="group.kind">
             <div class="frame-group-title mt-3">{{ $t(group.titleKey) }}</div>
@@ -386,8 +386,8 @@ import TitlePickGrid from '../components/common/TitlePickGrid.vue';
 import PlayerAvatar from '../components/common/PlayerAvatar.vue';
 import { useUserTitles } from '../composables/useUserTitles.js';
 import {
-  TITLE_FAMILIES, FRAME_TIERS, THEME_FRAMES, getTitleFamily, normalizeTitlePrefs,
-  titleCount, earnedFrame, earnedThemeFrames, earnedCrownFrames, CROWN_FRAMES, frameRank, wornCrowns, crownCtxOf, CROWN_TIER,
+  TITLE_FAMILIES, FRAME_TIERS, THEME_FRAMES, APEX_FRAMES, getTitleFamily, normalizeTitlePrefs,
+  titleCount, earnedFrame, earnedThemeFrames, earnedApexFrames, earnedCrownFrames, CROWN_FRAMES, frameRank, wornCrowns, crownCtxOf, CROWN_TIER,
 } from '../utils/titles.js';
 import { STORAGE_KEYS } from '../utils/constants.js';
 import { THEMES as THEME_LIST, applyTheme, resolveThemeId } from '../utils/themes.js';
@@ -479,6 +479,11 @@ const themeFrameOptions = computed(() => {
   const earned = new Set(earnedThemeFrames(myTitles.value?.unlocked));
   return THEME_FRAMES.map((f) => ({ id: f.id, locked: !earned.has(f.id) }));
 });
+// 十階框: earned at the family's last step
+const apexFrameOptions = computed(() => {
+  const earned = new Set(earnedApexFrames(myTitles.value?.unlocked));
+  return APEX_FRAMES.map((f) => ({ id: f.id, locked: !earned.has(f.id) }));
+});
 // 王座框: wearable the month after its crown is won
 const crownFrameOptions = computed(() => {
   const earned = new Set(earnedCrownFrames(crownCtxOf(myTitles.value, currentCrownMonth())));
@@ -486,6 +491,7 @@ const crownFrameOptions = computed(() => {
 });
 const specialFrameGroups = computed(() => [
   { kind: 'theme', titleKey: 'titles.frameThemes', testid: 'frame-themes', options: themeFrameOptions.value },
+  { kind: 'apex', titleKey: 'titles.frameApex', testid: 'frame-apex', options: apexFrameOptions.value },
   { kind: 'crown', titleKey: 'titles.frameCrowns', testid: 'frame-crowns', options: crownFrameOptions.value },
 ]);
 
