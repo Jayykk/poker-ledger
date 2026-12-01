@@ -203,14 +203,14 @@ describe('TitlePickGrid', () => {
     { familyId: 'crownHunter', tier: 4 },
     { familyId: 'champion', tier: 6 },
     { familyId: 'regular', tier: 3 },
-    { familyId: 'nightOwl', tier: 1 },
+    { familyId: 'host', tier: 1 },
   ];
   const mountGrid = (props = {}) => mount(TitlePickGrid, { props: { items, ...props }, global: { plugins: [i18n] } });
 
   it('the strip sits right after the tapped cell, full width; one open at a time', async () => {
     const w = mountGrid();
     await w.findAll('.title-pick')[1].trigger('click');
-    // DOM: crown, champion, strip, regular, nightOwl (dense flow fills the row back)
+    // DOM: crown, champion, strip, regular, host (dense flow fills the row back)
     const kids = w.find('.title-pick-grid').element.children;
     expect(kids[2].classList.contains('title-tier-strip')).toBe(true);
     expect(w.findAll('.title-tier')).toHaveLength(6);
@@ -257,10 +257,10 @@ describe('TitlePickGrid', () => {
   it('names in the set it is given; a crown keeps its one name', async () => {
     const c = zhTW.titles.familiesChuuni;
     const w = mountGrid({ nameSet: 'chuuni' });
-    expect(names(w)).toEqual([zhTW.titles.families.crownHunter.t4, c.champion.t6, c.regular.t3, c.nightOwl.t1]);
+    expect(names(w)).toEqual([zhTW.titles.families.crownHunter.t4, c.champion.t6, c.regular.t3, c.host.t1]);
     await w.findAll('.title-pick')[2].trigger('click');
     expect(names(w.find('.title-tier-strip'))).toEqual([c.regular.t3, c.regular.t2, c.regular.t1]);
-    expect(names(mountGrid())).toEqual([zhTW.titles.families.crownHunter.t4, zh.champion.t6, zh.regular.t3, zh.nightOwl.t1]);
+    expect(names(mountGrid())).toEqual([zhTW.titles.families.crownHunter.t4, zh.champion.t6, zh.regular.t3, zh.host.t1]);
   });
 
   it('only the reached steps, and nothing while saving', async () => {

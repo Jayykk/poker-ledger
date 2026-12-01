@@ -38,6 +38,7 @@ import { isLegacyDefaultPrefs,
   DEFAULT_TITLE_PREFS,
   displayNameSet,
   sameDisplay,
+  RETIRED_TITLE_FAMILIES,
 } from '../functions/src/utils/titleRules.js';
 import { aggregateHistoryRecords } from '../functions/src/utils/leaderboardStatsMath.js';
 import { summarizeTitleTiers, formatTitleTierSummary, percentile } from '../functions/src/utils/titleTierStats.js';
@@ -172,7 +173,7 @@ describe('title catalog', () => {
     order('quads', ['四大天王', '四條收藏家']);
     order('mysteryTop', ['小確幸', '歐洲人', '歐皇']);
     order('phoenix', ['浴火重生', '不死鳥', '九命怪貓']);
-    for (const [id, n] of [['runnerUp', '銀牌專家'], ['bubble', '一步之遙'], ['nightOwl', '夜貓子'],
+    for (const [id, n] of [['runnerUp', '銀牌專家'], ['bubble', '一步之遙'],
       ['tragicHero', '悲劇英雄'], ['straightFlush', '天降祥瑞'], ['avenger', '復仇者']]) {
       expect(Object.values(zh[id]), id).toContain(n);
     }
@@ -287,11 +288,11 @@ describe('evaluateTitles', () => {
 
   it('hidden ones unlock like the rest, from their first step', () => {
     const got = evaluateTitles(stats({
-      total: { nightGames: 1 },
       tournament: { runnerUp: 1, bubble: 1, firstOut: 1 },
     }));
-    expect(got).toMatchObject({ nightOwl: 1, runnerUp: 1, bubble: 1, firstOut: 1 });
-    expect(evaluateTitles(stats({ total: { nightGames: 100 } })).nightOwl).toBe(10);
+    expect(got).toMatchObject({ runnerUp: 1, bubble: 1, firstOut: 1 });
+    // 夜貓子 is out of the catalog: its stat gives nothing any more
+    expect(evaluateTitles(stats({ total: { nightGames: 100 } }))).toEqual({});
   });
 
   it('手牌 and 復仇者 read the hand events in the total bucket', () => {
@@ -690,7 +691,6 @@ describe('中二版 names (titles.familiesChuuni)', () => {
     expect(row(tw, 'netLoss')).toBe('慷慨的旅人 施予之徒 散金的賢者 恩賜祭司 豐饒的供奉者 萬財施主 聖財的守護者 無盡寶庫之主 施予的聖王 豐饒之神格');
     expect(row(tw, 'bigLoss')).toBe('豪邁的一擲 烈焰揮金 千金狂想曲 豪奢的宴主 萬金之雨 散華的貴公子 黃金雨的召喚者 財寶散華仙 萬金歸塵之王 散財的神格');
     expect(row(tw, 'coldStreak')).toBe('蓄勢的潛龍 越挫越勇者 屢戰不退之人 永不言棄者 百折不撓 鋼鐵的意志 臥薪嚐膽者 堅忍的修行者 不滅的鬥魂 永劫不滅之魂');
-    expect(row(tw, 'nightOwl')).toBe('夜行的貓 夜歸的旅人 暗夜行者 午夜的牌客 不夜城之主 暗夜騎士 月下的賭俠 夜之帝王 永夜的君主 月神');
     expect(tw.steady.t10).toBe('絕對零度的支配者');
     expect(tw.hunter.t10).toBe('冥界之王');
     expect(tw.champion.t10).toBe('萬王之王');
@@ -811,10 +811,10 @@ describe('主題框 (themed frames)', () => {
   const [first, second] = THEME_FRAMES;
   const at = (frame, tier) => ({ [frame.family]: { tier, at: 1 } });
 
-  it('every title family has a themed frame of its own; the first eight keep their place', () => {
-    expect(THEME_FRAMES.slice(0, 8).map((f) => [f.id, f.family])).toEqual([
+  it('every title family has a themed frame of its own; the first seven keep their place', () => {
+    expect(THEME_FRAMES.slice(0, 7).map((f) => [f.id, f.family])).toEqual([
       ['fire', 'hotStreak'], ['thunder', 'volatile'], ['coin', 'netWin'], ['king', 'champion'],
-      ['night', 'nightOwl'], ['frost', 'coldStreak'], ['abyss', 'badBeat'], ['tide', 'hunter'],
+      ['frost', 'coldStreak'], ['abyss', 'badBeat'], ['tide', 'hunter'],
     ]);
     expect(THEME_FRAMES.map((f) => f.family).sort()).toEqual(TITLE_FAMILIES.map((f) => f.id).sort());
     expect(Object.fromEntries(THEME_FRAMES.map((f) => [f.family, f.id]))).toMatchObject({
@@ -1082,7 +1082,6 @@ describe('docs from before the ten-step ladders (old 1..4 tiers)', () => {
     expect(legacyTier('royalFlush', 4)).toBe(1);
     expect(legacyTier('avenger', 3)).toBe(1);
     expect(legacyTier('bubble', 3)).toBe(5);
-    expect(legacyTier('nightOwl', 3)).toBe(4);
     // mysteryTop went 2-3-4 over 1 / 3 / 10
     expect([2, 3, 4].map((t) => legacyTier('mysteryTop', t))).toEqual([1, 3, 8]);
     // Unknown families keep their number (capped)
@@ -1198,7 +1197,7 @@ describe('simulate_title_tiers (pure part)', () => {
     const regular = summary.families.find((f) => f.id === 'regular');
     expect(regular.reached).toEqual([2, 2, 1, 1, 1, 1, 0, 0, 0, 0]);
     expect(regular.top).toBe(105);
-    expect(summary.families.find((f) => f.id === 'nightOwl').hidden).toBe(true);
+    expect(summary.families.find((f) => f.id === 'avenger').hidden).toBe(true);
     expect(summary.counts).toEqual([0, 2, 12]);
     expect(summary.histogram).toEqual({ 0: 1, 2: 1, 12: 1 });
     expect(summary.percentiles).toMatchObject({ p50: 2, p100: 12 });
@@ -1218,5 +1217,51 @@ describe('simulate_title_tiers (pure part)', () => {
     const src = readFileSync(resolve(__dirname, '../functions/scripts/simulate_title_tiers.js'), 'utf-8');
     expect(src).toContain(".where('period', '==', 'all').get()");
     expect(src).not.toMatch(/\.(set|update|delete|add|batch|runTransaction)\(/);
+  });
+});
+
+describe('a title taken out of the catalog (夜貓子)', () => {
+  const had = { nightOwl: { tier: 1, at: 900 }, host: { tier: 1, at: 5 }, regular: { tier: 9, at: 1 } };
+
+  it('is gone from the catalog, with its themed frame and its names', () => {
+    expect(RETIRED_TITLE_FAMILIES).toEqual(['nightOwl']);
+    expect(getTitleFamily('nightOwl')).toBeNull();
+    expect(TITLE_FAMILIES).toHaveLength(27);
+    expect(THEME_FRAMES.some((f) => f.family === 'nightOwl' || f.id === 'night')).toBe(false);
+    expect(ALL_FRAME_IDS).not.toContain('night');
+    expect(normalizeTitlePrefs({ frame: 'night' }).frame).toBe('none');
+  });
+
+  it('what a player had still counts toward the frames, through merges and rebuilds', () => {
+    // 1 + 1 + 9 = 11 titles held: bronze stays
+    expect(titleCount(had)).toBe(11);
+    expect(earnedFrame(had)).toBe('bronze');
+    const evaluated = { host: 1, regular: 9 };
+    expect(mergeUnlocked(had, evaluated, 2000).unlocked.nightOwl).toEqual({ tier: 1, at: 900 });
+    expect(rebuildUnlocked(had, evaluated, 2000).unlocked.nightOwl).toEqual({ tier: 1, at: 900 });
+  });
+
+  it('is never shown: auto passes it by, a pick of it falls back, and it cannot be picked', () => {
+    // the newest and the only title at tier 1 besides host: auto still skips it
+    expect(resolveTitle({ nightOwl: { tier: 1, at: 900 }, host: { tier: 1, at: 5 } }, { mode: 'auto' }))
+      .toEqual({ familyId: 'host', tier: 1 });
+    expect(resolveTitle({ nightOwl: { tier: 1, at: 900 } }, { mode: 'auto' })).toBeNull();
+    expect(resolveTitle(had, { mode: 'pick', titleId: 'nightOwl' })).toEqual({ familyId: 'regular', tier: 9 });
+    expect(validateTitlePrefs({ mode: 'pick', titleId: 'nightOwl' }, null, had).error).toBe('not-unlocked');
+  });
+
+  it('a display stored while it was still a title is resolved again', () => {
+    const doc = {
+      ladder: TITLE_LADDER_VERSION,
+      unlocked: { nightOwl: { tier: 1, at: 900 }, host: { tier: 1, at: 5 } },
+      prefs: { mode: 'auto', frame: 'none' },
+      display: { familyId: 'nightOwl', tier: 1, frame: null },
+    };
+    expect(effectiveDisplay(doc, '2026-12')).toEqual({ familyId: 'host', tier: 1, frame: null });
+    // and the next recompute writes it
+    const next = buildUserTitles(doc, null, 3000);
+    expect(next.display).toEqual({ familyId: 'host', tier: 1, frame: null });
+    expect(next.changed).toBe(true);
+    expect(next.unlocked.nightOwl).toEqual({ tier: 1, at: 900 });
   });
 });
