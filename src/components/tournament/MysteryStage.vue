@@ -68,6 +68,17 @@
               ${{ fmt(tier.amount) }}
             </button>
           </div>
+          <!-- Everyone waiting at once (asks for a second tap: it can't be taken back from here) -->
+          <button
+            v-if="canControl && onDrawAll && drawMode !== 'manual' && pending.length > 1"
+            type="button"
+            class="ms-all"
+            :class="{ armed }"
+            :disabled="busy"
+            @click="onAll"
+          >
+            🎁 {{ armed ? $t('mystery.drawAllConfirm') : $t('mystery.drawAll', { n: pending.length }) }}
+          </button>
           <div v-if="canControl && drawMode !== 'manual' && pending.length" class="ms-hint">{{ $t('mystery.stageHint') }}</div>
           <div v-if="failed" class="ms-err">{{ $t('mystery.drawFailed') }}</div>
         </template>
@@ -125,14 +136,21 @@
       </svg>
     </div>
 
-    <!-- 拉霸機 / 轉盤: the amount and who drew it -->
-    <div v-if="reveal && reveal.effect !== 'envelope'" class="ms-result" :class="{ on: revealed }">
+    <!-- 拉霸機 / 轉盤: the amount and who drew it. 直接揭曉 (and a skipped
+         reveal): the same, on its own in the middle -->
+    <div v-if="reveal && reveal.effect !== 'envelope'" class="ms-result" :class="{ on: revealed, solo: reveal.effect === 'instant' }">
       <div class="ms-result-amt">${{ fmt(shownAmount) }}</div>
       <div class="ms-card-name" :class="{ on: nameShown }">{{ reveal.names }} {{ $t('mystery.youDrew') }}！</div>
       <div v-if="reveal.split" class="ms-card-split" :class="{ on: nameShown }">{{ reveal.split }}</div>
     </div>
 
     <div ref="flash" class="ms-flash"></div>
+
+    <!-- Skip this reveal, or every one still queued -->
+    <div v-if="reveal && canControl" class="ms-skip">
+      <button type="button" @click="skip(false)">⏭ {{ $t('mystery.skip') }}</button>
+      <button v-if="hold.length > 1" type="button" @click="skip(true)">⏩ {{ $t('mystery.skipAll', { n: hold.length }) }}</button>
+    </div>
   </div>
 </template>
 
@@ -161,6 +179,8 @@ const props = defineProps({
   // @draw="(ticket, slot) => Promise<boolean>": writes the draw (awaited, so
   // a name can't be tapped twice and a failure shows here)
   onDraw: { type: Function, default: null },
+  // @draw-all="() => Promise<boolean>": a system draw for everyone waiting
+  onDrawAll: { type: Function, default: null },
 });
 const emit = defineEmits(['done', 'close']);
 const { t } = useI18n();
@@ -218,6 +238,31 @@ async function draw(tk, slot) {
     busy.value = false;
   }
 }
+// 全部抽完: the first tap arms it, the second (within 3 s) draws
+const armed = ref(false);
+let armTimer = null;
+async function onAll() {
+  if (!props.onDrawAll || busy.value) return;
+  clearTimeout(armTimer);
+  if (!armed.value) {
+    armed.value = true;
+    armTimer = setTimeout(() => { armed.value = false; }, 3000);
+    return;
+  }
+  armed.value = false;
+  picking.value = null;
+  busy.value = true;
+  failed.value = false;
+  clearTimeout(failTimer);
+  try {
+    if (!(await props.onDrawAll())) throw new Error('draw failed');
+  } catch {
+    failed.value = true;
+    failTimer = setTimeout(() => { failed.value = false; }, 5000);
+  } finally {
+    busy.value = false;
+  }
+}
 function randomSlot() {
   const free = remaining.value;
   if (!free.length) return null;
@@ -249,9 +294,10 @@ const flash = ref(null);
 const qmark = ref(null);
 const reveal = ref(null); // { id, slot, amount, names, split, effect }
 
-// The reveal effect: 信封 (the card), 拉霸機, 轉盤, or a random one each draw.
+// The reveal effect: 信封 (the card), 拉霸機, 轉盤, a random one of those each
+// draw, or 直接揭曉 (no build-up: the amount at once).
 // Remembered on this screen (the iPad on the TV is the one that plays it).
-const EFFECTS = ['envelope', 'slot', 'wheel', 'random'];
+const EFFECTS = ['envelope', 'slot', 'wheel', 'random', 'instant'];
 const EFFECT_KEY = 'mysteryRevealEffect';
 const effectPref = ref((() => {
   try { return EFFECTS.includes(localStorage.getItem(EFFECT_KEY)) ? localStorage.getItem(EFFECT_KEY) : 'envelope'; } catch { return 'envelope'; }
@@ -279,7 +325,26 @@ const nameShown = ref(false);
 const revealed = ref(false);
 let timers = [];
 let raf = 0;
-const wait = (ms) => new Promise((r) => { timers.push(setTimeout(r, ms)); });
+// Skipping: every wait of the reveal on screen ends at once (rejecting with
+// SKIP), which drops out of its sequence wherever it was
+const SKIP = Symbol('skip');
+let skipFire = null;
+let skipped = new Promise(() => {});
+function armSkip() {
+  skipped = new Promise((_, reject) => { skipFire = () => reject(SKIP); });
+  skipped.catch(() => {});
+}
+// 全部跳過: the reveals still queued land without being shown
+const skipAll = ref(false);
+function skip(all) {
+  if (!reveal.value) return;
+  if (all) skipAll.value = true;
+  skipFire?.();
+}
+const wait = (ms) => Promise.race([
+  new Promise((r) => { timers.push(setTimeout(r, ms)); }),
+  skipped,
+]);
 // An animation step: done when it finishes — or, if the browser never says so
 // (a backgrounded home-screen app, a cancelled animation), shortly after
 const step = (anim, ms) => Promise.race([
@@ -320,9 +385,23 @@ function countUp(target, ms) {
 
 async function play(tk) {
   try {
-    await sequence(tk);
+    if (!skipAll.value) {
+      try {
+        armSkip();
+        await sequence(tk);
+      } catch (err) {
+        if (err !== SKIP) throw err;
+        // Skipped mid-show: straight to the result for a moment (unless it
+        // was already just the result, or the whole queue is being skipped)
+        if (!skipAll.value && reveal.value && reveal.value.effect !== 'instant') {
+          stopEffects();
+          armSkip();
+          await instantSequence(1300);
+        }
+      }
+    }
   } catch (err) {
-    console.warn('Mystery reveal:', err);
+    if (err !== SKIP) console.warn('Mystery reveal:', err);
   } finally {
     // Whatever happened, the result lands and the stage moves on
     landed.value = true;
@@ -351,6 +430,7 @@ async function sequence(tk) {
   revealed.value = false;
   shownAmount.value = 0;
   await nextTick();
+  if (effect === 'instant') return instantSequence(2200);
   if (effect === 'slot') return slotSequence();
   if (effect === 'wheel') return wheelSequence();
 
@@ -544,6 +624,27 @@ async function finale(boxes) {
   await wait(400);
 }
 
+// 直接揭曉: the amount and the name at once, held for a moment, then away
+async function instantSequence(holdMs) {
+  await nextTick();
+  shownAmount.value = reveal.value.amount;
+  revealed.value = true;
+  nameShown.value = true;
+  confetti(60);
+  await wait(holdMs);
+  stage.value?.querySelector('.ms-result')?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' });
+  await wait(300);
+}
+
+// A skipped reveal: whatever was playing stops, and it becomes 直接揭曉
+function stopEffects() {
+  cancelAnimationFrame(raf);
+  const result = stage.value?.querySelector('.ms-result');
+  for (const el of [card.value, rays.value, flash.value, result]) el?.getAnimations().forEach((a) => a.cancel());
+  if (card.value) card.value.style.display = 'none';
+  reveal.value = { ...reveal.value, effect: 'instant' };
+}
+
 function cleanupCard() {
   cancelAnimationFrame(raf);
   shownAmount.value = reveal.value?.amount ?? shownAmount.value;
@@ -552,12 +653,15 @@ function cleanupCard() {
 }
 
 watch(() => props.current, (tk) => {
+  // The queue is empty: 全部跳過 is over
+  if (!tk) skipAll.value = false;
   if (tk && (!reveal.value || reveal.value.id !== tk.id)) play(tk);
 }, { immediate: true });
 
 onUnmounted(() => {
   timers.forEach(clearTimeout);
   clearTimeout(failTimer);
+  clearTimeout(armTimer);
   cleanupCard();
 });
 </script>
@@ -791,6 +895,29 @@ onUnmounted(() => {
 .ms-result-amt { font-family: 'JetBrains Mono', monospace; font-weight: 900; font-size: max(28px, 7cqh); color: #f5c451; text-shadow: 0 0 3cqh rgba(245, 196, 81, 0.6); font-variant-numeric: tabular-nums; }
 .ms-result .ms-card-name, .ms-result .ms-card-split { color: #fff7dc; }
 @keyframes ms-pulse { 50% { transform: scale(1.12); } }
+
+/* 直接揭曉 / a skipped reveal: the result alone, in the middle */
+.ms-result.solo {
+  --cw: 60cqw;
+  top: 50%;
+  bottom: auto;
+  width: 86cqw;
+  padding: 8cqh 0;
+  transform: translate(-50%, -50%);
+  /* its own dark backing: readable at once, before the stage has dimmed */
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(5, 8, 15, 0.92) 40%, transparent 100%);
+}
+.ms-result.solo .ms-result-amt { font-size: max(44px, 17cqh); }
+
+/* skip controls (host / dealer clock) */
+.ms-skip { position: absolute; right: 3cqw; bottom: 3cqh; z-index: 9; display: flex; gap: 1cqw; }
+.ms-skip button { padding: 1.2cqh 1.8cqw; border-radius: 999px; font-size: max(13px, 1.5cqw); font-weight: 700; color: #e6ebf5; background: rgba(20, 28, 48, 0.85); border: 1px solid rgba(255, 255, 255, 0.3); }
+.ms-skip button:active { transform: scale(0.97); }
+
+/* 全部抽完 */
+.ms-all { width: 100%; margin-top: 1.2cqh; padding: 1.1cqh 1cqw; border-radius: 0.8cqw; font-size: max(13px, 1.6cqw); font-weight: 800; color: #f5c451; background: rgba(245, 196, 81, 0.1); border: 1px solid rgba(245, 196, 81, 0.5); }
+.ms-all.armed { color: #1b1406; background: #f5c451; }
+.ms-all:disabled { opacity: 0.4; }
 @container (orientation: portrait) {
   .ms-slot { width: 84cqw; }
   .ms-wheel { width: 80cqw; }

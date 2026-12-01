@@ -12,6 +12,7 @@ import {
   pendingTickets,
   freeSlotCount,
   pickRandomSlot,
+  drawAllPending,
   slotOfTier,
   mysteryResults,
   isMysteryBounty,
@@ -135,6 +136,43 @@ function playMystery() {
   players = setTicketEnvelope(final.players, final.ticket.id, 2);
   return players.map((p) => (p.eliminated ? p : { ...p, placement: 1 }));
 }
+
+describe('drawing for everyone waiting at once', () => {
+  const waiting = () => {
+    let players = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    players = addTicket(players, 'b', ['a'], { now: 200 }).players;
+    players = addTicket(players, 'c', ['a', 'b'], { now: 100 }).players;
+    players = addTicket(players, 'a', ['a'], { final: true, now: 300 }).players;
+    return players;
+  };
+
+  it('gives each waiting ticket its own envelope, oldest first', () => {
+    const { players, draws } = drawAllPending(MYSTERY, waiting(), () => 0, 5000);
+    expect(draws.map((d) => d.slot)).toEqual([0, 1, 2]);
+    expect(pendingTickets(players)).toHaveLength(0);
+    expect(remainingSlots(MYSTERY, players).map((s) => s.slot)).toEqual([3, 4]);
+    // the knockout of c (at 100) was first, then b (200), then the final draw
+    const drawn = [byId(players, 'c'), byId(players, 'b'), byId(players, 'a')].map((p) => p.mysteryTickets[0]);
+    expect(drawn.map((t) => t.envelope)).toEqual([0, 1, 2]);
+    expect(drawn.map((t) => t.drawnAt)).toEqual([5000, 5001, 5002]);
+    expect(draws.map((d) => d.id)).toEqual(drawn.map((t) => t.id));
+  });
+
+  it('leaves already drawn tickets alone and stops when envelopes run out', () => {
+    const one = { type: 'mystery', envelopes: [{ share: 100, count: 1 }] };
+    const { players, draws } = drawAllPending(one, waiting(), () => 0.5);
+    expect(draws).toHaveLength(1);
+    expect(pendingTickets(players)).toHaveLength(2);
+    const again = drawAllPending(one, players, () => 0.5);
+    expect(again.draws).toHaveLength(0);
+    expect(again.players).toBe(players);
+  });
+
+  it('draws nothing when nobody is waiting', () => {
+    const players = [{ id: 'a' }];
+    expect(drawAllPending(MYSTERY, players)).toEqual({ players, draws: [] });
+  });
+});
 
 describe('mystery settlement', () => {
   const payout = [{ place: 1, percentage: 70 }, { place: 2, percentage: 30 }];

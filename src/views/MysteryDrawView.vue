@@ -83,6 +83,13 @@
           </template>
         </div>
 
+        <!-- Several waiting: the host can draw for all of them in one go -->
+        <div v-if="canDrawAll" class="pt-2">
+          <button type="button" class="md-final w-full" :disabled="busy || !remaining.length" @click="drawAll">
+            🎁 {{ $t('mystery.drawAll', { n: pending.length }) }}
+          </button>
+        </div>
+
         <!-- End of the tournament: the champion draws the last envelope. Before
              a deal everyone left draws one (asks first — it's easy to hit by
              mistake while the game is still going). -->
@@ -177,7 +184,9 @@ const { error: showError } = useNotification();
 const { confirm } = useConfirm();
 const gameStore = useGameStore();
 const { game, isHost, error: gameError } = storeToRefs(gameStore);
-const { joinGameListener, mysteryDraw, mysteryUndoDraw, mysteryFinalDraws, updateMysteryEnvelopes } = gameStore;
+const {
+  joinGameListener, mysteryDraw, mysteryDrawAll, mysteryUndoDraw, mysteryFinalDraws, updateMysteryEnvelopes,
+} = gameStore;
 const clock = useTournamentClock();
 
 const authStore = useAuthStore();
@@ -215,7 +224,10 @@ const anyDrawn = computed(() => drawn.value.length > 0);
 // stage takes to reveal it: the drawn list's amount and the envelopes-left
 // counts would otherwise give away which envelope it was, on every phone
 // watching. Draws already there when the screen opened show as usual.
+// Several at once (全部抽完) are revealed one after another there, so the
+// hold grows with them, up to half a minute.
 const REVEAL_HOLD_MS = 6500;
+const REVEAL_HOLD_MAX_MS = 30000;
 const seenDrawn = new Set();
 let seenReady = false;
 const freshIds = ref(new Set());
@@ -228,7 +240,10 @@ watch(drawn, (list) => {
   if (!added.length || !game.value?.tournamentSessionId) return;
   freshIds.value = new Set([...freshIds.value, ...added]);
   clearTimeout(freshTimer);
-  freshTimer = setTimeout(() => { freshIds.value = new Set(); }, REVEAL_HOLD_MS);
+  freshTimer = setTimeout(
+    () => { freshIds.value = new Set(); },
+    Math.min(REVEAL_HOLD_MS * freshIds.value.size, REVEAL_HOLD_MAX_MS),
+  );
 }, { immediate: true });
 onUnmounted(() => clearTimeout(freshTimer));
 const holding = computed(() => freshIds.value.size > 0);
@@ -326,6 +341,22 @@ const drawRandom = (tk) => {
   return doDraw(tk, free[randomIndex(free.length)].slot);
 };
 const drawTier = (tk, tier) => doDraw(tk, slotOfTier(bounty.value, players.value, tier));
+
+// 全部抽完: the host, system draws, with more than one waiting that may be
+// drawn now. Asks first; the results show in the list below (each can still
+// be undone there).
+const canDrawAll = computed(() => isHost.value && drawMode.value === 'system'
+  && pending.value.length > 1 && pending.value.every((tk) => mayDraw(tk)));
+async function drawAll() {
+  const ok = await confirm({ message: t('mystery.drawAllAsk', { n: pending.value.length }), type: 'info' });
+  if (!ok) return;
+  busy.value = true;
+  try {
+    if (!(await slow(() => mysteryDrawAll()))) showError(gameError.value || t('common.unexpectedError'));
+  } finally {
+    busy.value = false;
+  }
+}
 
 async function undoDraw(tk) {
   busy.value = true;

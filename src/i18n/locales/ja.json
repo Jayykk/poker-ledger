@@ -1182,8 +1182,14 @@
       "envelope": "封筒",
       "slot": "スロット",
       "wheel": "ルーレット",
-      "random": "ランダム"
-    }
+      "random": "ランダム",
+      "instant": "すぐに表示"
+    },
+    "skip": "スキップ",
+    "skipAll": "すべてスキップ（{n}）",
+    "drawAll": "まとめて抽選（{n} 件）",
+    "drawAllConfirm": "もう一度タップで全員分を抽選",
+    "drawAllAsk": "待っている {n} 件をまとめて抽選しますか？"
   },
   "share": {
     "invite": "招待リンクを共有",

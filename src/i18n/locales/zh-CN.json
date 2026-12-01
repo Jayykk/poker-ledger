@@ -1182,8 +1182,14 @@
       "envelope": "信封",
       "slot": "老虎机",
       "wheel": "转盘",
-      "random": "随机"
-    }
+      "random": "随机",
+      "instant": "直接揭晓"
+    },
+    "skip": "跳过",
+    "skipAll": "全部跳过（{n}）",
+    "drawAll": "全部抽完（{n} 个）",
+    "drawAllConfirm": "再按一次，帮所有人抽",
+    "drawAllAsk": "要帮等着抽的 {n} 个信封一次抽完吗？"
   },
   "share": {
     "invite": "分享邀请链接",

@@ -129,11 +129,34 @@ describe('TV stage: no spoilers behind the card', () => {
 describe('TV stage: switchable reveal effects', () => {
   const stage = fs.readFileSync('src/components/tournament/MysteryStage.vue', 'utf8');
   it('envelope (default), slot machine, wheel, or random — picked by the host, remembered on the screen', () => {
-    expect(stage).toContain("const EFFECTS = ['envelope', 'slot', 'wheel', 'random'];");
+    expect(stage).toContain("const EFFECTS = ['envelope', 'slot', 'wheel', 'random', 'instant'];");
+    // random never picks 直接揭曉
+    expect(stage).toContain("? ['envelope', 'slot', 'wheel'][Math.floor(Math.random() * 3)]");
+    expect(stage).toContain("if (effect === 'instant') return instantSequence(2200);");
     expect(stage).toMatch(/<label v-if="canControl" class="ms-effect">/);
     expect(stage).toContain("localStorage.setItem(EFFECT_KEY, v)");
     expect(stage).toContain("if (effect === 'slot') return slotSequence();");
     expect(stage).toContain("if (effect === 'wheel') return wheelSequence();");
+  });
+  it('a reveal can be skipped, or the whole queue, by whoever controls the stage', () => {
+    expect(stage).toMatch(/<div v-if="reveal && canControl" class="ms-skip">/);
+    expect(stage).toMatch(/<button v-if="hold\.length > 1" type="button" @click="skip\(true\)">/);
+    // every wait of the reveal ends on a skip
+    expect(stage).toMatch(/const wait = \(ms\) => Promise\.race\(\[\s*new Promise\(\(r\) => \{ timers\.push\(setTimeout\(r, ms\)\); \}\),\s*skipped,\s*\]\);/);
+    // skipping all: queued reveals land unshown, until the queue is empty
+    expect(stage).toContain('if (!skipAll.value) {');
+    expect(stage).toContain('if (!tk) skipAll.value = false;');
+    // whatever happened, the result lands and the stage moves on
+    expect(stage).toMatch(/finally \{[^}]*landed\.value = true;[^}]*emit\('done', tk\);/);
+  });
+  it('全部抽完: system draws only, more than one waiting, a second tap to confirm', () => {
+    expect(stage).toContain(`v-if="canControl && onDrawAll && drawMode !== 'manual' && pending.length > 1"`);
+    expect(stage).toMatch(/if \(!armed\.value\) \{\s*armed\.value = true;/);
+    const view = fs.readFileSync('src/views/MysteryDrawView.vue', 'utf8');
+    expect(view).toMatch(/const canDrawAll = computed\(\(\) => isHost\.value && drawMode\.value === 'system'\s*&& pending\.value\.length > 1 && pending\.value\.every\(\(tk\) => mayDraw\(tk\)\)\);/);
+    for (const f of ['src/views/TournamentClockView.vue', 'src/views/DealerClockView.vue']) {
+      expect(fs.readFileSync(f, 'utf8')).toContain('@draw-all="onStageDrawAll"');
+    }
   });
   it('the reel and the wheel are built from envelopes still in play (no spoilers), the draw always on them', () => {
     expect(stage).toMatch(/const inPlay = computed\(\(\) => slots\.value\.filter\(\(sl\) => !isGone\(sl\.slot\)\)\)/);
