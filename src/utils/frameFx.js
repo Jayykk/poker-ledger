@@ -258,106 +258,243 @@ const DRAWERS = {
   },
 
   fire(k, t) {
+    // 連勝: a crown of flames with a real edge over a body of fire, embers
+    // flying up, two fireballs circling, and every few seconds the whole
+    // fire flaring up with a ring of heat
     const { ctx, c, u, R, S } = k;
+    const lt = k.still ? 1.1 : t;
     S.sparks ||= [];
-    // flame tongues born on the ring, rising and cooling: most of them over
-    // the upper half, where they are bigger and climb faster
+    const CYCLE = 4.2;
+    const cyc = (lt % CYCLE) / CYCLE;
+    // 1 at the flare, gone in about half a second
+    const flare = k.still ? 0.2 : Math.max(0, 1 - cyc * 8) ** 1.5;
+    const ember = (a, speed) => ({
+      x: c + Math.cos(a) * R, y: c + Math.sin(a) * R,
+      vx: Math.cos(a) * speed * 0.5 * u + rnd(-0.5, 0.5) * u, vy: Math.sin(a) * speed * 0.3 * u - rnd(2.2, 4.4) * u - 0.25,
+      life: 1, d: rnd(0.02, 0.045),
+    });
     if (!k.still) {
-      for (let i = 0; i < 7; i++) {
+      // the body of the fire: soft tongues born on the ring, rising and cooling
+      for (let i = 0; i < 6; i++) {
         const a = Math.random() < 0.62 ? rnd(-Math.PI, 0) : rnd(TAU);
         const up = Math.max(0, -Math.sin(a)); // 1 right at the top, 0 at the sides and below
         S.parts.push({
           x: c + Math.cos(a) * R, y: c + Math.sin(a) * R, vx: Math.cos(a) * 0.25 * u + rnd(-0.4, 0.4) * u,
           vy: -rnd(0.8, 2.1) * u * (0.75 + up * 0.95), life: 1, d: rnd(0.02, 0.045),
-          // never smaller than a couple of px, so a 28px avatar still shows flames
-          s: Math.max(rnd(7, 15) * u * (1 + up * 0.5), 2.2 + up * 1.6), up,
+          s: Math.max(rnd(9, 18) * u * (1 + up * 0.5), 2.6 + up * 1.8), up,
         });
       }
-      // bright sparks shooting up, past the top of the canvas
-      if (Math.random() < 0.3) {
-        const a = rnd(-Math.PI * 0.85, -Math.PI * 0.15);
-        S.sparks.push({ x: c + Math.cos(a) * R, y: c + Math.sin(a) * R, vx: rnd(-0.5, 0.5) * u, vy: -rnd(2.6, 4.6) * u - 0.25, life: 1, d: rnd(0.025, 0.05) });
+      if (Math.random() < 0.5) S.sparks.push(ember(rnd(-Math.PI * 0.95, -Math.PI * 0.05), 0));
+      // the flare throws a ring of embers, once
+      const n = Math.floor(lt / CYCLE);
+      if (S.flareN !== undefined && S.flareN !== n) {
+        for (let i = 0; i < 16; i++) S.sparks.push(ember((i * TAU) / 16 + rnd(0.3), rnd(2, 5)));
       }
+      S.flareN = n;
     }
     ctx.globalCompositeOperation = 'lighter';
     // the halo flickers like a fire, not a lamp
-    k.glow(c, c - 6 * u, R * 1.85, '255,70,0', 0.2 + 0.09 * Math.sin(t * 11) + 0.05 * Math.sin(t * 23 + 1));
-    if (k.still) {
-      // a still flame: tongues standing over the upper half
-      for (let i = 0; i < 9; i++) {
-        const a = -Math.PI / 2 + (i - 4) * 0.34;
-        const lift = (i % 2 ? 5 : 11) * u;
-        k.glow(c + Math.cos(a) * (R + 3 * u), c + Math.sin(a) * (R + 3 * u) - lift, Math.max((i % 2 ? 10 : 13) * u, 3.4), i % 2 ? '255,150,30' : '255,64,8', 0.36);
-      }
-    } else {
+    k.glow(c, c - 6 * u, R * 1.85, '255,70,0', 0.2 + 0.09 * Math.sin(lt * 11) + 0.05 * Math.sin(lt * 23 + 1) + 0.2 * flare);
+    if (!k.still) {
       S.parts = S.parts.filter((p) => p.life > 0);
       for (const p of S.parts) {
         p.x += p.vx; p.y += p.vy; p.vx += rnd(-0.14, 0.14) * u; p.vy *= 0.992; p.life -= p.d;
         const heat = p.life;
         const rgb = heat > 0.8 ? '255,246,200' : heat > 0.5 ? '255,160,36' : heat > 0.22 ? '255,64,8' : '140,20,6';
         const rad = p.s * (0.4 + heat * 0.7);
-        // fades out before the top of the canvas, so a tall flame has no flat cut
-        const edge = Math.max(0, Math.min(1, (p.y - rad) / (k.C * 0.07)));
-        k.glow(p.x, p.y, rad, rgb, (0.3 + p.up * 0.14) * heat * edge);
-      }
-      S.sparks = S.sparks.filter((p) => p.life > 0);
-      for (const p of S.sparks) {
-        const px = p.x;
-        const py = p.y;
-        p.x += p.vx; p.y += p.vy; p.vx += rnd(-0.1, 0.1) * u; p.life -= p.d;
-        ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.6 * u, 0.9); ctx.strokeStyle = `rgba(255,240,170,${p.life})`; ctx.shadowColor = '#ffb300'; ctx.shadowBlur = 5 * u;
-        ctx.beginPath(); ctx.moveTo(px - p.vx, py - p.vy); ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.restore();
+        k.glow(p.x, p.y, rad, rgb, (0.26 + p.up * 0.12) * heat * k.edge(p.x, p.y - rad));
       }
     }
-    k.ring(R, 3.4 * u, k.conic(t * 5, ['#fff3c4', '#ffb300', '#ff3d00', '#7f0000', '#ff6d00', '#ffe082', '#fff3c4']), '#ff6d00', 16 * u);
+    // the ring of heat thrown off by the flare
+    if (!k.still && cyc < 0.14) {
+      const q = cyc / 0.14;
+      k.ring(R + q * k.px(34, 11), k.px(3 * (1 - q) + 0.6, 0.7), `rgba(255,170,60,${(0.75 * (1 - q)).toFixed(3)})`, '#ff6d00', 10 * u);
+    }
+    // the crown of flames: each tongue a blade with a red-orange body and a
+    // white-hot core, leaning up, licking from side to side
+    const TONGUES = 18;
+    const tongue = (len, hw, bend) => {
+      ctx.beginPath(); ctx.moveTo(0, -hw);
+      ctx.quadraticCurveTo(len * 0.45, -hw * 1.5 + bend * 0.3, len, bend);
+      ctx.quadraticCurveTo(len * 0.4, hw * 1.25 + bend * 0.5, 0, hw);
+      ctx.closePath();
+    };
+    // three layers: dark red at the back and bigger, the orange body, the core
+    for (const layer of [-1, 0, 1]) {
+      ctx.globalCompositeOperation = layer > 0 ? 'lighter' : 'source-over';
+      for (let i = 0; i < TONGUES; i++) {
+        const a = (i * TAU) / TONGUES + 0.2;
+        const up = (1 - Math.sin(a)) / 2; // 1 at the top, 0 at the bottom
+        const ph = layer < 0 ? 1.7 : 0; // the back layer flickers out of step
+        const flick = 0.78 + 0.2 * Math.sin(lt * 9 + i * 2.4 + ph) + 0.12 * Math.sin(lt * 17 + i * 1.3 + ph);
+        const len = Math.min(k.px(45, 12.5), k.px(56, 15.5) * (0.22 + 0.78 * up ** 1.1) * flick * (1 + 0.25 * flare) * (i % 2 ? 0.66 : 1));
+        const hw = k.px(10.5, 3.3) * (0.62 + 0.38 * up) * (i % 2 ? 0.8 : 1);
+        const bend = Math.sin(lt * 7 + i * 1.9 + ph) * len * 0.2;
+        // flames rise: the tongue leans from straight out towards straight up
+        const dir = Math.atan2(Math.sin(a) * 0.62 - 0.6, Math.cos(a) * 0.62);
+        ctx.save(); ctx.translate(c + Math.cos(a) * (R - u), c + Math.sin(a) * (R - u)); ctx.rotate(dir);
+        const g = ctx.createLinearGradient(0, 0, len, 0);
+        if (layer > 0) {
+          g.addColorStop(0, 'rgba(255,253,231,.95)'); g.addColorStop(0.4, 'rgba(255,213,79,.8)'); g.addColorStop(0.68, 'rgba(255,152,0,0)');
+          ctx.fillStyle = g; tongue(len * 0.64, hw * 0.5, bend * 0.5);
+        } else if (layer < 0) {
+          g.addColorStop(0, 'rgba(190,30,0,.8)'); g.addColorStop(0.7, 'rgba(150,16,0,.6)'); g.addColorStop(1, 'rgba(90,0,0,0)');
+          ctx.fillStyle = g; tongue(Math.min(k.px(48, 13.5), len * 1.22), hw * 1.35, -bend * 0.8);
+        } else {
+          g.addColorStop(0, 'rgba(255,160,30,.96)'); g.addColorStop(0.55, 'rgba(255,72,0,.92)'); g.addColorStop(0.85, 'rgba(210,30,0,.6)'); g.addColorStop(1, 'rgba(127,0,0,0)');
+          ctx.fillStyle = g; tongue(len, hw, bend);
+        }
+        ctx.fill(); ctx.restore();
+      }
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    // two fireballs circling, one each way
+    k.comet(lt * 2.5, R + k.px(11, 3.8), { n: 18, step: 0.075, size: 6.5, rgb: '255,120,20', head: '255,250,220' });
+    k.comet(-lt * 2 + 2, R + k.px(18, 6), { n: 14, step: -0.08, size: 5, rgb: '255,70,10', head: '255,224,130' });
+    if (!k.still) {
+      S.sparks = S.sparks.filter((p) => p.life > 0);
+      for (const p of S.sparks) {
+        p.x += p.vx; p.y += p.vy; p.vx += rnd(-0.1, 0.1) * u; p.vy += 0.02 * u; p.life -= p.d;
+        ctx.save(); ctx.shadowColor = '#ffb300'; ctx.shadowBlur = 5 * u;
+        k.spark(p, '255,236,170', k.px(1.7, 0.9), 2.2);
+        ctx.restore();
+      }
+    }
+    // the ring itself: molten, with a white-hot inner edge
+    k.ring(R, 3.6 * u, k.conic(lt * 5, ['#fff3c4', '#ffb300', '#ff3d00', '#7f0000', '#ff6d00', '#ffe082', '#fff3c4']), '#ff6d00', (16 + 14 * flare) * u);
     k.ring(R - 1.4 * u, 1 * u, 'rgba(255,250,210,.9)', '#ffd54f', 6 * u);
     ctx.globalCompositeOperation = 'source-over';
     k.hole();
   },
 
   thunder(k, t) {
+    // 波動: six conductors on the ring with arcs jumping between them, a crown
+    // of static, ball lightning circling, and every couple of seconds a
+    // forked bolt striking down from the sky with its thunderclap
     const { ctx, c, u, R, S } = k;
+    const lt = k.still ? 0.9 : t;
     S.tick++;
-    // arcs jump every few frames; a still picture keeps the first set
-    if (k.still ? !S.bolts.length : S.tick % 4 === 0) {
+    const NODES = 6;
+    const rot = lt * 0.22;
+    const STRIKE = 2.6;
+    // a jagged line between two points: the ends stay put, the middle wanders
+    const jag = (x0, y0, x1, y1, n, amp) => {
+      const pts = [];
+      for (let i = 0; i <= n; i++) {
+        const q = i / n;
+        const wander = i && i < n ? amp : 0;
+        pts.push([x0 + (x1 - x0) * q + rnd(-wander, wander), y0 + (y1 - y0) * q + rnd(-wander, wander)]);
+      }
+      return pts;
+    };
+    // arcs between neighbouring conductors, bowed outward, redrawn every few
+    // draws (kept as angle / radius, so they turn with the conductors)
+    if (k.still ? !S.bolts.length : S.tick % 3 === 0) {
       S.bolts = [];
-      for (let b = 0; b < 3; b++) {
-        const a0 = rnd(TAU);
-        const span = rnd(0.7, 1.9);
+      for (let i = 0; i < NODES; i++) {
+        if (!k.still && Math.random() > 0.72) continue; // a gap goes dark now and then
+        const bow = k.px(rnd(9, 20), 3.6);
         const pts = [];
-        for (let i = 0; i <= 16; i++) {
-          const a = a0 + (span * i) / 16;
-          const r = R + 3 * u + rnd(-7, 9) * u;
-          pts.push([c + Math.cos(a) * r, c + Math.sin(a) * r]);
+        for (let j = 0; j <= 10; j++) {
+          const wander = j && j < 10 ? rnd(-4.6, 4.6) * u : 0;
+          pts.push([((i + j / 10) * TAU) / NODES, R + Math.sin((j / 10) * Math.PI) * bow + wander]);
         }
         S.bolts.push(pts);
       }
-      if (!k.still && Math.random() < 0.45) { // a bolt shooting outwards
-        const a = rnd(TAU);
-        const pts = [];
-        for (let i = 0; i <= 7; i++) {
-          const r = R + i * 5.5 * u;
-          const aa = a + rnd(-0.12, 0.12);
-          pts.push([c + Math.cos(aa) * r, c + Math.sin(aa) * r]);
-        }
-        S.bolts.push(pts); S.flash = 1;
-        for (let i = 0; i < 6; i++) S.parts.push({ x: pts[7][0], y: pts[7][1], vx: rnd(-1.6, 1.6) * u, vy: rnd(-1.6, 1.6) * u, life: 1 });
+    }
+    // the strike: from the top of the canvas down onto the ring, with two forks
+    const strikeNow = () => {
+      const a = -Math.PI / 2 + rnd(-0.75, 0.75);
+      const [hx, hy] = k.at(a, R);
+      const main = jag(hx + rnd(-16, 16) * u, 0, hx, hy, 9, 5 * u);
+      const fork = (i, side) => jag(main[i][0], main[i][1], main[i][0] + side * rnd(10, 20) * u, main[i][1] + rnd(8, 16) * u, 4, 3 * u);
+      return { lines: [main, fork(2, 1), fork(4, -1), fork(6, 1)], hit: [hx, hy], life: 1 };
+    };
+    if (k.still) {
+      S.strike ||= { ...strikeNow(), life: 0.75 };
+    } else {
+      const n = Math.floor(lt / STRIKE);
+      if (S.strikeN !== undefined && S.strikeN !== n) {
+        S.strike = strikeNow();
+        S.flash = 1;
+        const [hx, hy] = S.strike.hit;
+        for (let i = 0; i < 12; i++) S.parts.push({ x: hx, y: hy, vx: rnd(-2.2, 2.2) * u, vy: rnd(-2.6, 1) * u, life: 1, d: rnd(0.04, 0.08) });
+      }
+      S.strikeN = n;
+      // static spitting off a conductor
+      if (Math.random() < 0.35) {
+        const a = rot + (Math.floor(rnd(NODES)) * TAU) / NODES;
+        S.parts.push({ x: c + Math.cos(a) * R, y: c + Math.sin(a) * R, vx: Math.cos(a) * rnd(0.8, 2) * u + rnd(-0.6, 0.6) * u, vy: Math.sin(a) * rnd(0.8, 2) * u + rnd(-0.6, 0.6) * u, life: 1, d: rnd(0.05, 0.09) });
+      }
+      if (S.strike) S.strike.life -= 0.06;
+      // a bolt leaping off a conductor into the dark, now and then
+      S.rays = (S.rays || []).filter((r) => (r.life -= 0.1) > 0);
+      if (S.tick % 3 === 0 && Math.random() < 0.55) {
+        const a = rot + (Math.floor(rnd(NODES)) * TAU) / NODES;
+        const [x0, y0] = k.at(a, R);
+        const [x1, y1] = k.at(a + rnd(-0.35, 0.35), R + rnd(26, 44) * u);
+        S.rays.push({ pts: jag(x0, y0, x1, y1, 7, 4 * u), life: 1 });
       }
     }
-    S.flash = (S.flash || 0) * 0.86;
+    S.flash = k.still ? 0.2 : (S.flash || 0) * 0.86;
     ctx.globalCompositeOperation = 'lighter';
-    k.glow(c, c, R * 1.8, '56,189,248', 0.16 + 0.25 * S.flash);
-    k.glow(c, c, R * 1.45, '129,140,248', 0.14);
-    k.ring(R, 3.2 * u, k.conic(-t * 3, ['#1e3a8a', '#7dd3fc', '#eef2ff', '#6366f1', '#0ea5e9', '#e0f2fe', '#1e3a8a']), '#38bdf8', 14 * u);
-    ctx.lineJoin = 'round';
-    for (const pts of S.bolts) {
-      for (const [w, col, blur] of [[2.6 * u, 'rgba(125,211,252,.9)', 14 * u], [1 * u, '#ffffff', 4 * u]]) {
-        ctx.save(); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = blur;
+    k.glow(c, c, R * 1.85, '56,189,248', 0.16 + 0.3 * S.flash);
+    k.glow(c, c, R * 1.45, '129,140,248', 0.14 + 0.1 * S.flash);
+    // the thunderclap: a ring thrown off the avatar
+    if (!k.still && S.flash > 0.08) {
+      const q = 1 - S.flash;
+      k.ring(R + q * k.px(30, 10), k.px(2.4 * S.flash + 0.5, 0.6), `rgba(186,230,253,${(0.8 * S.flash).toFixed(3)})`, '#38bdf8', 8 * u);
+    }
+    // a crown of static: fine hairs standing off the ring, never two alike
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = k.px(0.9, 0.5);
+    for (let i = 0; i < 30; i++) {
+      const a = (i * TAU) / 30 + 0.05 * Math.sin(lt * 5 + i * 3.1);
+      const len = k.px(5, 1.8) + k.px(12, 4) * Math.abs(Math.sin(lt * 13 + i * 7.3)) * (1 + S.flash);
+      const [x0, y0] = k.at(a, R + 1.5 * u);
+      const [x1, y1] = k.at(a + 0.04 * Math.sin(lt * 9 + i), R + 1.5 * u + len);
+      ctx.strokeStyle = `rgba(186,230,253,${(0.25 + 0.4 * Math.abs(Math.sin(lt * 11 + i * 2.3))).toFixed(3)})`;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    }
+    ctx.restore();
+    k.ring(R, 3.4 * u, k.conic(-lt * 3, ['#1e3a8a', '#7dd3fc', '#eef2ff', '#6366f1', '#0ea5e9', '#e0f2fe', '#1e3a8a']), '#38bdf8', (14 + 12 * S.flash) * u);
+    k.ring(R - 1.4 * u, k.px(0.9, 0.5), `rgba(238,242,255,${(0.6 + 0.4 * S.flash).toFixed(3)})`, '#7dd3fc', 5 * u);
+    // every line of lightning is drawn twice: a wide blue one, a thin white one on top
+    const stroke = (pts, alpha, wide) => {
+      for (const [w, col, blur] of [[k.px(2.8 * wide, 1.3), `rgba(125,211,252,${(0.9 * alpha).toFixed(3)})`, 14 * u], [k.px(1.1 * wide, 0.6), `rgba(255,255,255,${alpha.toFixed(3)})`, 4 * u]]) {
+        ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = w; ctx.strokeStyle = col; ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = blur;
         ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); ctx.restore();
       }
+    };
+    for (const arc of S.bolts) stroke(arc.map(([a, r]) => k.at(a + rot, r)), 1, 1.2);
+    for (const ray of S.rays || []) stroke(ray.pts, ray.life, 0.5 + 0.7 * ray.life);
+    // the conductors
+    for (let i = 0; i < NODES; i++) {
+      const [x, y] = k.at(rot + (i * TAU) / NODES, R);
+      k.glow(x, y, k.px(10, 3.6), '186,230,253', 0.6 + 0.4 * S.flash);
+      k.star4(x, y, k.px(9.5, 3.6), rot + (i * TAU) / NODES, '#f0f9ff', 0.95);
     }
-    S.parts = S.parts.filter((p) => p.life > 0);
-    for (const p of S.parts) { p.x += p.vx; p.y += p.vy; p.life -= 0.06; k.glow(p.x, p.y, 5 * u, '224,242,254', p.life); }
+    // ball lightning, one each way
+    k.comet(lt * 3.1, R + k.px(15, 5), { n: 14, step: 0.09, size: 8, rgb: '125,211,252' });
+    k.comet(-lt * 2.3 + 1, R + k.px(25, 8.5), { n: 12, step: -0.09, size: 6, rgb: '165,180,252' });
+    // the bolt from the sky, fading where it leaves the canvas, and its hit
+    if (S.strike && S.strike.life > 0) {
+      const al = Math.min(1, S.strike.life * 1.5);
+      S.strike.lines.forEach((pts, i) => stroke(pts, al * (i ? 0.8 : 1), i ? 1 : 2.2));
+      const [hx, hy] = S.strike.hit;
+      k.glow(hx, hy, k.px(24, 8), '224,242,254', al);
+      // nothing cut off flat at the top: the first stretch melts into the dark
+      ctx.save(); ctx.globalCompositeOperation = 'destination-out';
+      const g = ctx.createLinearGradient(0, 0, 0, k.C * 0.1);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, k.C, k.C * 0.1); ctx.restore();
+    }
+    if (!k.still) {
+      S.parts = S.parts.filter((p) => p.life > 0);
+      for (const p of S.parts) {
+        p.x += p.vx; p.y += p.vy; p.life -= p.d;
+        if (k.off(p.x, p.y)) k.spark(p, '224,242,254', k.px(1.5, 0.8), 2.5);
+      }
+    }
     ctx.globalCompositeOperation = 'source-over';
     k.hole();
   },
@@ -522,18 +659,25 @@ const DRAWERS = {
   },
 
   abyss(k, t) {
+    // 河牌惡魔: a vortex of shadow. Arms of dark light wind into the ring,
+    // tendrils reach out of it and curl, a circle of runes turns the other
+    // way, lights are dragged in, souls spiral out, and now and then
+    // everything is pulled inward in one beat
     const { ctx, c, u, R, S } = k;
+    const lt = k.still ? 1.3 : t;
+    const BEAT = 2.9;
+    const beat = (lt % BEAT) / BEAT;
     // smoke swirling off the ring: dark wisps, and more glowing ones (the
     // dark ones vanish on a dark page)
     if (!k.still) {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 3; i++) {
         S.parts.push({
           a: rnd(TAU), r: R + rnd(-2, 4) * u, va: rnd(0.02, 0.05), vr: rnd(0.12, 0.42) * u, life: 1, d: rnd(0.012, 0.024),
           s: Math.max(rnd(12, 24) * u, 4), light: Math.random() < 0.62, pink: Math.random() < 0.4,
         });
       }
     }
-    k.glow(c, c, R * 1.75, '46,16,101', 0.55);
+    k.glow(c, c, R * 1.85, '36,12,84', 0.6);
     if (!k.still) {
       S.parts = S.parts.filter((p) => p.life > 0);
       for (const p of S.parts) {
@@ -541,29 +685,100 @@ const DRAWERS = {
         const x = c + Math.cos(p.a) * p.r;
         const y = c + Math.sin(p.a) * p.r;
         if (p.light) {
-          ctx.globalCompositeOperation = 'lighter'; k.glow(x, y, p.s * 0.7, p.pink ? '232,121,249' : '167,139,250', 0.55 * p.life); ctx.globalCompositeOperation = 'source-over';
+          ctx.globalCompositeOperation = 'lighter'; k.glow(x, y, p.s * 0.7, p.pink ? '232,121,249' : '167,139,250', 0.42 * p.life); ctx.globalCompositeOperation = 'source-over';
         } else k.glow(x, y, p.s, '20,6,48', 0.6 * p.life);
       }
     }
     ctx.globalCompositeOperation = 'lighter';
-    const pulse = Math.abs(Math.sin(t * 2.6));
+    const pulse = Math.abs(Math.sin(lt * 2.6));
     k.glow(c, c, R * 1.45, '147,51,234', 0.22 + 0.16 * pulse);
-    // runes lighting up one after another (never thinner than a good px)
-    for (let i = 0; i < 10; i++) {
-      const a = (i * TAU) / 10 - t * 0.3;
-      const al = Math.max(0.3, Math.sin(t * 4 - i * 0.63));
-      ctx.save(); ctx.lineWidth = Math.max(2.6 * u, 1.3); ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(233,213,255,${al})`; ctx.shadowColor = '#c084fc'; ctx.shadowBlur = 8 * u;
-      ctx.beginPath(); ctx.arc(c, c, R + Math.max(9 * u, 3.4), a, a + 0.34); ctx.stroke(); ctx.restore();
+    // the vortex: three arms winding in, bright where they meet the ring
+    for (let arm = 0; arm < 3; arm++) {
+      for (let j = 0; j < 18; j++) {
+        const q = j / 17; // 0 far out → 1 on the ring
+        const [x, y] = k.at(lt * 0.9 + (arm * TAU) / 3 - (1 - q) * 2.5, R + k.px(3, 1.2) + (1 - q) ** 1.3 * k.px(36, 12));
+        k.glow(x, y, k.px(11, 3.8) * (0.45 + 0.55 * q), arm === 1 ? '192,132,252' : '139,92,246', (0.14 + 0.46 * q) * k.edge(x, y));
+      }
     }
-    k.ring(R, 3.6 * u, k.conic(-t * 4, ['#0f0a2e', '#a78bfa', '#1e1b4b', '#c4b5fd', '#0f0a2e', '#7c3aed', '#0f0a2e']), '#7c3aed', 16 * u);
+    // the circle of runes, turning against the vortex, lighting up in a wave
+    const rr = R + k.px(33, 11.5);
+    k.ring(rr, k.px(0.9, 0.5), 'rgba(167,139,250,.45)');
+    k.ring(rr - k.px(8, 3), k.px(0.6, 0.4), 'rgba(167,139,250,.28)');
+    const RUNES = [
+      [[0, -1, 0, 1], [0, -1, 0.7, -0.3], [0, 0, 0.7, 0.7]],
+      [[-0.6, -1, 0.6, 1], [0.6, -1, -0.6, 1]],
+      [[0, -1, 0, 1], [-0.7, -0.2, 0, -1], [0.7, -0.2, 0, -1]],
+      [[-0.6, 1, 0, -1], [0, -1, 0.6, 1], [-0.3, 0.2, 0.3, 0.2]],
+    ];
+    const rs = k.px(4.4, 1.7);
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = k.px(1.4, 0.7); ctx.shadowColor = '#c084fc'; ctx.shadowBlur = 6 * u;
+    for (let i = 0; i < 12; i++) {
+      const a = (i * TAU) / 12 - lt * 0.3;
+      const [x, y] = k.at(a, rr - k.px(4, 1.5));
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2);
+      ctx.strokeStyle = `rgba(233,213,255,${Math.max(0.22, Math.sin(lt * 4 - i * 0.52)).toFixed(3)})`;
+      ctx.beginPath();
+      for (const [x0, y0, x1, y1] of RUNES[i % 4]) { ctx.moveTo(x0 * rs, y0 * rs); ctx.lineTo(x1 * rs, y1 * rs); }
+      ctx.stroke(); ctx.restore();
+    }
+    ctx.restore();
+    // the beat: a ring closing in on the avatar
+    if (!k.still && beat < 0.3) {
+      const q = beat / 0.3;
+      k.ring(R + (1 - q) ** 2 * k.px(32, 11), k.px(1.6, 0.8), `rgba(216,180,254,${(0.7 * q * (1 - q) * 3).toFixed(3)})`, '#a855f7', 8 * u);
+    }
+    // tendrils of shadow reaching out of the ring: dark with a lit edge, each
+    // curling its own way
+    ctx.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 7; i++) {
+      const a0 = (i * TAU) / 7 + lt * 0.12;
+      const len = k.px(38, 12.5) * (0.66 + 0.34 * Math.sin(lt * 1.3 + i * 2.1));
+      const curl = 0.75 * Math.sin(lt * 1.7 + i * 1.3) + (i % 2 ? 0.35 : -0.35);
+      const w = k.px(9, 3.2);
+      const side = (sign) => {
+        const pts = [];
+        for (let j = 0; j <= 8; j++) {
+          const s = j / 8;
+          const a = a0 + curl * s ** 1.6 * 0.9 + (sign * w * (1 - s) ** 0.85) / (R + len * s);
+          pts.push(k.at(a, R - u + len * s));
+        }
+        return pts;
+      };
+      const left = side(-1);
+      const right = side(1).reverse();
+      ctx.save(); ctx.lineJoin = 'round';
+      const [mx, my] = left[8];
+      const [bx, by] = k.at(a0, R);
+      const tg = ctx.createLinearGradient(bx, by, mx, my);
+      tg.addColorStop(0, 'rgba(88,28,180,.96)'); tg.addColorStop(0.6, 'rgba(46,16,101,.95)'); tg.addColorStop(1, 'rgba(20,6,48,.9)');
+      ctx.fillStyle = tg; ctx.strokeStyle = 'rgba(221,196,255,.9)'; ctx.lineWidth = k.px(1.3, 0.65);
+      ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 10 * u;
+      ctx.beginPath(); [...left, ...right].forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+      ctx.fill(); ctx.stroke(); ctx.restore();
+      // a point of light at its tip
+      const [tx, ty] = left[8];
+      ctx.globalCompositeOperation = 'lighter';
+      k.glow(tx, ty, k.px(7, 2.5), '232,121,249', 0.85);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    // lights dragged in from outside, faster the closer they get
+    for (const p of k.parts(46, 0.75, () => ({ a: rnd(TAU), r: R + rnd(34, 48) * u, life: 1 }), 'motes')) {
+      const near = 1 - Math.min(1, (p.r - R) / (48 * u));
+      p.r -= (0.25 + near * 1.3) * u; p.a += 0.02 + near * 0.06;
+      if (p.r <= R + u) p.life = 0;
+      const [x, y] = k.at(p.a, p.r);
+      k.glow(x, y, k.px(2.8, 1.1), '216,180,254', (0.25 + 0.6 * near) * k.edge(x, y));
+    }
+    k.ring(R, 3.6 * u, k.conic(-lt * 4, ['#0f0a2e', '#a78bfa', '#1e1b4b', '#c4b5fd', '#0f0a2e', '#7c3aed', '#0f0a2e']), '#7c3aed', 16 * u);
     // the inner edge, pulsing bright
     k.ring(R - 1.3 * u, Math.max(1.1 * u, 0.7), `rgba(240,220,255,${0.5 + 0.45 * pulse})`, '#e879f9', 7 * u);
     // souls: bright sparks spiralling outward, each with a short trail
     if (!k.still) {
       for (let n = 0; n < 3; n++) {
         for (let j = 0; j < 9; j++) {
-          const q = (t * 0.5 + n / 3 - j * 0.014 + 1) % 1; // 0 on the ring → 1 far out
-          const a = t * 2.2 + (n * TAU) / 3 + q * 3.4;
+          const q = (lt * 0.5 + n / 3 - j * 0.014 + 1) % 1; // 0 on the ring → 1 far out
+          const a = lt * 2.2 + (n * TAU) / 3 + q * 3.4;
           const r = R + 2 * u + q * 30 * u;
           const fade = Math.sin(q * Math.PI) * (1 - j / 9);
           k.glow(c + Math.cos(a) * r, c + Math.sin(a) * r, Math.max((j ? 3.4 - j * 0.25 : 4.2) * u, j ? 1 : 1.5), j ? '232,121,249' : '255,255,255', (j ? 0.6 : 1) * fade);
