@@ -312,7 +312,7 @@ describe('稱號圖鑑 tabs', () => {
     const tab = (id) => w.find(`[data-testid="codex-tabs"] [data-tab="${id}"]`);
     expect(tab('titles').classes()).toContain('active');
     expect(tab('titles').text()).toContain('/ 270');
-    // 38 frames, 印鈔機 (worn this month) the only one earned
+    // every frame of the catalog; 印鈔機 (worn this month) is the only one earned
     expect(tab('frames').text()).toContain(`1 / ${FRAME_TIERS.length + THEME_FRAMES.length + APEX_FRAMES.length + CROWN_FRAMES.length}`);
     expect(w.find('[data-testid="throne"]').exists()).toBe(true);
     expect(w.find('[data-family="regular"]').exists()).toBe(true);
