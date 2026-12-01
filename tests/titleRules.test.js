@@ -1264,4 +1264,18 @@ describe('a title taken out of the catalog (夜貓子)', () => {
     expect(next.changed).toBe(true);
     expect(next.unlocked.nightOwl).toEqual({ tier: 1, at: 900 });
   });
+
+  it('a doc from before the ten-step ladders keeps what its old step was worth', () => {
+    // old step 3 = 10 night games = tier 4 of the ladder it left with: 4 + host 5 + champion 1 = 10 titles, bronze
+    const old = { unlocked: { nightOwl: { tier: 3, at: 7 }, host: { tier: 3, at: 5 }, champion: { tier: 1, at: 2 } }, prefs: { mode: 'off', frame: 'auto' } };
+    const upgraded = upgradeTitlesDoc(old);
+    expect(upgraded.unlocked.nightOwl).toEqual({ tier: 4, at: 7 });
+    expect(upgraded.unlocked.host.tier).toBe(5);
+    expect(titleCount(upgraded.unlocked)).toBe(10);
+    // read as it stands (tier 3) the frame it earned would have been one title short
+    expect(earnedFrame(upgraded.unlocked)).toBe('bronze');
+    expect(earnedFrame({ ...upgraded.unlocked, nightOwl: { tier: 3, at: 7 } })).toBeNull();
+    // an old step it never had is left alone
+    expect(upgradeTitlesDoc({ unlocked: { nightOwl: { tier: 2, at: 1 } } }).unlocked.nightOwl).toEqual({ tier: 2, at: 1 });
+  });
 });

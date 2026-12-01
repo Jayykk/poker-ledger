@@ -415,6 +415,11 @@ export const TITLE_FAMILIES = Object.freeze([
 // longer shown, picked or listed, and its themed frame is gone with it.
 export const RETIRED_TITLE_FAMILIES = Object.freeze(['nightOwl']);
 const isRetiredFamily = (id) => RETIRED_TITLE_FAMILIES.includes(id);
+// A retired family's old 1..4 steps on the ten-step ladder it left with
+// ({ oldTier: tier }), so a doc from before the ladders still counts what it
+// did while the family was in the catalog (nightOwl's old step 3 = 10 games
+// = tier 4 of 1, 3, 5, 10, …)
+const RETIRED_LEGACY_TIERS = Object.freeze({ nightOwl: Object.freeze({ 3: 4 }) });
 
 // A crown's one step. Stored in displays as is, so it stays 4 from the old
 // ladders; the badge styles crowns by family (red-gold + crown icon), not by
@@ -515,8 +520,10 @@ export function legacyTier(id, oldTier) {
  * before them (no `ladder`) get each stats family's tier mapped (legacyTier)
  * and their stored display dropped, so it is resolved again from the mapped
  * tiers (effectiveDisplay) instead of showing an old tier number under the
- * new rarity. Crowns, families this build doesn't know and everything else
- * on the doc stay as they are. Docs already on the ladders come back as is.
+ * new rarity. A retired family's tier is mapped the way it was when it left
+ * (RETIRED_LEGACY_TIERS). Crowns, families this build doesn't know and
+ * everything else on the doc stay as they are. Docs already on the ladders
+ * come back as is.
  *
  * @param {?object} doc userTitles doc.
  * @return {?object}
@@ -527,7 +534,9 @@ export function upgradeTitlesDoc(doc) {
   for (const [id, entry] of Object.entries(doc.unlocked || {})) {
     const stats = getTitleFamily(id)?.source === TITLE_SOURCES.STATS;
     const valid = entry && Number.isInteger(entry.tier) && entry.tier > 0;
-    unlocked[id] = stats && valid ? { ...entry, tier: legacyTier(id, entry.tier) } : entry;
+    const retiredTier = valid ? RETIRED_LEGACY_TIERS[id]?.[entry.tier] : undefined;
+    if (stats && valid) unlocked[id] = { ...entry, tier: legacyTier(id, entry.tier) };
+    else unlocked[id] = retiredTier ? { ...entry, tier: retiredTier } : entry;
   }
   return { ...doc, unlocked, display: null, ladder: TITLE_LADDER_VERSION };
 }
