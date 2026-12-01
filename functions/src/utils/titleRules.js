@@ -222,6 +222,15 @@ export const APEX_FRAMES = Object.freeze([
   Object.freeze({ id: 'mirage', family: 'bubble', minTier: APEX_FRAME_MIN_TIER }),
   Object.freeze({ id: 'cyclone', family: 'firstOut', minTier: APEX_FRAME_MIN_TIER }),
   Object.freeze({ id: 'voideye', family: 'badBeat', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'taiji', family: 'cooler', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'bloodcrown', family: 'tragicHero', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'fourgods', family: 'quads', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'bifrost', family: 'straightFlush', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'palace', family: 'royalFlush', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'eternity', family: 'regular', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'nightcity', family: 'host', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'hellfire', family: 'hotStreak', minTier: APEX_FRAME_MIN_TIER }),
+  Object.freeze({ id: 'icethrone', family: 'coldStreak', minTier: APEX_FRAME_MIN_TIER }),
 ]);
 export const APEX_FRAME_IDS = Object.freeze(APEX_FRAMES.map((f) => f.id));
 // 王座框: winning `crown` in a month earns the frame `id` for the month after
