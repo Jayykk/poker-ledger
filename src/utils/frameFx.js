@@ -3161,6 +3161,547 @@ const DRAWERS = {
     }
     DRAWERS.mystery(k, t);
   },
+
+  // 修羅 (復仇 Ⅹ): 復仇之刃 inside a wheel of eight swords. They circle, draw
+  // back and thrust out together, and a cross of light is cut through it all
+  shura(k, t) {
+    const { ctx, c, u, R } = k;
+    const lt = k.still ? 0.3 : t;
+    const cyc = (lt % 3.2) / 3.2;
+    const drawn = cyc > 0.8 ? Math.min(1, (cyc - 0.8) / 0.14) : 0; // pulling back before the thrust
+    const thrust = cyc < 0.18 ? 1 - cyc / 0.18 : 0; // out at once, then settling
+    ctx.globalCompositeOperation = 'lighter';
+    k.glow(c, c, R * 1.9, '127,29,29', 0.34 + 0.22 * thrust);
+    // the cross cut: two blades of light through the centre, needle-pointed
+    if (cyc < 0.24) {
+      const q = cyc / 0.24;
+      const len = k.C * 0.5 * Math.min(1, q * 4);
+      for (const a of [Math.PI / 4, -Math.PI / 4]) {
+        const dx = Math.cos(a) * len;
+        const dy = Math.sin(a) * len;
+        ctx.fillStyle = `rgba(239,68,68,${(0.6 * (1 - q)).toFixed(3)})`; k.lens(c - dx, c - dy, c + dx, c + dy, k.px(7, 2) * (1 - q * 0.6)); ctx.fill();
+        ctx.fillStyle = `rgba(255,241,242,${(1 - q).toFixed(3)})`; k.lens(c - dx, c - dy, c + dx, c + dy, k.px(2.4, 0.7) * (1 - q * 0.6)); ctx.fill();
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    const SWORDS = 8;
+    const len = k.px(27, 7.5);
+    const bw = k.px(2.3, 0.75);
+    for (let i = 0; i < SWORDS; i++) {
+      const a = (i * TAU) / SWORDS + lt * 0.35;
+      const r0 = R + k.px(14, 3.9) - drawn * k.px(6, 1.7) + thrust * k.px(9, 2.5) + Math.sin(lt * 2 + i) * k.px(1, 0.3);
+      const gx = r0 + len * 0.24; // where the guard sits
+      ctx.save(); ctx.translate(c, c); ctx.rotate(a);
+      ctx.shadowColor = '#ef4444'; ctx.shadowBlur = (5 + 9 * thrust) * u;
+      const g = ctx.createLinearGradient(r0, 0, r0 + len, 0);
+      g.addColorStop(0, '#9ca3af'); g.addColorStop(0.5, '#f9fafb'); g.addColorStop(1, '#fecaca');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(gx, -bw); ctx.lineTo(r0 + len * 0.86, -bw * 0.8); ctx.lineTo(r0 + len, 0); ctx.lineTo(r0 + len * 0.86, bw * 0.8); ctx.lineTo(gx, bw); ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(127,29,29,.7)'; ctx.lineWidth = Math.max(0.5 * u, 0.3);
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(r0 + len * 0.8, 0); ctx.stroke();
+      ctx.fillStyle = '#451a03'; ctx.fillRect(r0, -bw * 0.55, gx - r0, bw * 1.1);
+      ctx.fillStyle = '#d97706'; ctx.fillRect(gx - k.px(1, 0.35), -bw * 2.4, k.px(1.9, 0.65), bw * 4.8);
+      ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(r0, 0, bw * 0.9, 0, TAU); ctx.fill();
+      ctx.restore();
+      if (thrust > 0.3) {
+        const [x, y] = k.at(a, r0 + len);
+        ctx.globalCompositeOperation = 'lighter';
+        k.star4(x, y, k.px(8, 2.3) * thrust, lt * 4 + i, '#fff1f2', thrust * k.edge(x, y));
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+    DRAWERS.blade(k, t);
+  },
+
+  // 天帝 (冠軍 Ⅹ): 萬王之王 before a sun of crisp rays, two sceptres crossed
+  // behind the head, a crimson mantle falling from the shoulders and twelve
+  // stars circling
+  emperor(k, t) {
+    const { ctx, c, u, R } = k;
+    const lt = k.still ? 1 : t;
+    ctx.globalCompositeOperation = 'lighter';
+    const RAYS = 24;
+    for (let i = 0; i < RAYS; i++) {
+      const a = (i * TAU) / RAYS + lt * 0.12;
+      const len = (i % 2 ? k.px(30, 8.4) : k.px(47, 13.1)) * (0.92 + 0.08 * Math.sin(lt * 2.2 + i));
+      const half = (TAU / RAYS) * (i % 2 ? 0.2 : 0.28);
+      const [x0, y0] = k.at(a - half, R);
+      const [x1, y1] = k.at(a + half, R);
+      const [x2, y2] = k.at(a, R + len);
+      const g = ctx.createLinearGradient((x0 + x1) / 2, (y0 + y1) / 2, x2, y2);
+      g.addColorStop(0, 'rgba(253,224,71,.78)'); g.addColorStop(1, 'rgba(245,158,11,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x2, y2); ctx.lineTo(x1, y1); ctx.closePath(); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // the sceptres: gold rods crossed behind the head, an orb on each
+    for (const side of [-1, 1]) {
+      const a = -Math.PI / 2 + side * 0.52;
+      const [x0, y0] = k.at(a + Math.PI, R + k.px(24, 6.7));
+      const [x1, y1] = k.at(a, R + k.px(38, 10.6));
+      ctx.save(); ctx.lineCap = 'round'; ctx.shadowColor = '#fbbf24'; ctx.shadowBlur = 5 * u;
+      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, '#92400e'); g.addColorStop(0.5, '#fde68a'); g.addColorStop(1, '#fffbeb');
+      ctx.strokeStyle = g; ctx.lineWidth = k.px(2.8, 0.9);
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      ctx.fillStyle = side > 0 ? '#60a5fa' : '#f87171'; ctx.strokeStyle = '#fde68a'; ctx.lineWidth = k.px(1, 0.4);
+      ctx.beginPath(); ctx.arc(x1, y1, k.px(4.4, 1.3), 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      ctx.globalCompositeOperation = 'lighter';
+      k.star4(x1, y1, k.px(7, 2) * (0.7 + 0.3 * Math.sin(lt * 3 + side)), lt, '#fffbeb', 0.8);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    // the mantle: a lobe of crimson each side, gold along the hem, ermine spots
+    for (const side of [-1, 1]) {
+      const A = (q) => Math.PI / 2 + side * (0.1 + q * 1.2);
+      const hem = (q, j) => R + k.px(31, 8.7) * (0.55 + 0.45 * Math.sin(q * Math.PI * 0.9 + 0.3)) + Math.sin(lt * 2 + j * 1.3) * k.px(1.4, 0.4);
+      ctx.beginPath();
+      for (let j = 0; j <= 10; j++) {
+        const [x, y] = k.at(A(j / 10), R - u);
+        if (j) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      for (let j = 10; j >= 0; j--) {
+        const [x, y] = k.at(A(j / 10) + side * 0.08 * (j / 10), hem(j / 10, j));
+        ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      const g = ctx.createRadialGradient(c, c, R, c, c, R + k.px(32, 9));
+      g.addColorStop(0, 'rgba(127,29,29,.96)'); g.addColorStop(0.7, 'rgba(220,38,38,.92)'); g.addColorStop(1, 'rgba(248,113,113,.9)');
+      ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = k.px(1.3, 0.5); ctx.stroke();
+      for (let j = 1; j <= 9; j += 2) {
+        const [x, y] = k.at(A(j / 10) + side * 0.08 * (j / 10), hem(j / 10, j) - k.px(3.6, 1));
+        ctx.fillStyle = '#fafaf9'; ctx.beginPath(); ctx.arc(x, y, k.px(1.9, 0.6), 0, TAU); ctx.fill();
+        ctx.fillStyle = '#1c1917'; ctx.beginPath(); ctx.arc(x, y, k.px(0.7, 0.25), 0, TAU); ctx.fill();
+      }
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 12; i++) {
+      const [x, y] = k.at((i * TAU) / 12 - lt * 0.2, R + k.px(45, 12.6));
+      k.star4(x, y, k.px(4.6, 1.4), lt + i, '#fef9c3', (0.5 + 0.5 * Math.sin(lt * 2.4 + i * 1.7)) * k.edge(x, y));
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    DRAWERS.king(k, t);
+  },
+
+  // 凱旋 (進錢圈 Ⅹ): 榮耀桂冠 between two banners flying from their poles, with
+  // salutes of gold going up from either side in turn and leaves coming down
+  triumph(k, t) {
+    const { ctx, c, u, R } = k;
+    const lt = k.still ? 0.9 : t;
+    const W = k.px(21, 5.9);
+    const H = k.px(13, 3.6);
+    for (const side of [-1, 1]) {
+      const px = c + side * (R + k.px(21, 5.9));
+      const top = c - k.px(40, 11.2);
+      const foot = c + k.px(22, 6.2);
+      ctx.save(); ctx.lineCap = 'round';
+      ctx.strokeStyle = '#d4a017'; ctx.lineWidth = k.px(1.8, 0.6); ctx.shadowColor = '#fbbf24'; ctx.shadowBlur = 3 * u;
+      ctx.beginPath(); ctx.moveTo(px, foot); ctx.lineTo(px, top); ctx.stroke();
+      ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(px, top - k.px(1.5, 0.45), k.px(2.2, 0.65), 0, TAU); ctx.fill();
+      ctx.shadowBlur = 0;
+      // the banner: a swallow-tail, rippling outward from the pole
+      const wave = (s, ph) => Math.sin(lt * 5 - s * 5 + ph) * k.px(2.4, 0.65) * s;
+      ctx.beginPath();
+      for (let j = 0; j <= 8; j++) { const s = j / 8; ctx.lineTo(px + side * s * W, top + k.px(1, 0.3) + wave(s, side)); }
+      ctx.lineTo(px + side * W * 0.72, top + H * 0.5 + wave(0.8, side));
+      for (let j = 8; j >= 0; j--) { const s = j / 8; ctx.lineTo(px + side * s * W, top + H + wave(s, side + 0.6)); }
+      ctx.closePath();
+      const g = ctx.createLinearGradient(px, 0, px + side * W, 0);
+      g.addColorStop(0, '#991b1b'); g.addColorStop(0.5, '#ef4444'); g.addColorStop(1, '#b91c1c');
+      ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = k.px(1, 0.4); ctx.stroke();
+      ctx.restore();
+      k.star4(px + side * W * 0.36, top + H * 0.5 + wave(0.36, side), k.px(4.4, 1.3), 0.6, '#fde047', 0.95);
+    }
+    // the salutes: sparks thrown up and inward from low on each side, by turns
+    ctx.globalCompositeOperation = 'lighter';
+    for (const side of [-1, 1]) {
+      const q = ((lt + (side > 0 ? 1.4 : 0)) % 2.8) / 2.8;
+      if (q > 0.6) continue;
+      const p = q / 0.6;
+      const ox = c + side * (R + k.px(26, 7.3));
+      const oy = c + k.px(36, 10);
+      for (let i = 0; i < 11; i++) {
+        const ang = -Math.PI / 2 - side * (0.15 + i * 0.075);
+        const speed = k.px(52, 14.5) * (0.6 + ((i * 7) % 5) * 0.1);
+        for (let tr = 0; tr < 4; tr++) {
+          const pp = Math.max(0, p - tr * 0.035);
+          const x = ox + Math.cos(ang) * speed * pp;
+          const y = oy + Math.sin(ang) * speed * pp + pp * pp * k.px(34, 9.5);
+          if (k.off(x, y)) k.glow(x, y, k.px(3.4, 1) * (1 - tr * 0.2), tr ? '251,191,36' : '255,251,235', (1 - p) * (tr ? 0.5 / tr : 1) * k.edge(x, y));
+        }
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    DRAWERS.laurel(k, t);
+    // laurel leaves coming down in front
+    ctx.globalCompositeOperation = 'source-over';
+    for (const p of k.parts(22, 0.3, () => ({ x: c + rnd(-48, 48) * u, y: c - rnd(44, 50) * u, vy: rnd(0.35, 0.7) * u, sway: rnd(TAU), rot: rnd(TAU), gold: Math.random() < 0.35, life: 1 }), 'triumphLeaves')) {
+      p.y += p.vy; p.rot += 0.04; p.life -= 0.0045;
+      const x = p.x + Math.sin(lt * 1.5 + p.sway) * 5 * u;
+      if (!k.off(x, p.y)) continue;
+      ctx.save(); ctx.translate(x, p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = p.gold ? `rgba(250,204,21,${(0.9 * Math.min(1, p.life * 3) * k.edge(x, p.y)).toFixed(3)})` : `rgba(74,222,128,${(0.85 * Math.min(1, p.life * 3) * k.edge(x, p.y)).toFixed(3)})`;
+      k.leaf(k.px(6.5, 2), k.px(1.9, 0.6), 0.45); ctx.fill(); ctx.restore();
+    }
+  },
+
+  // 不死鳥 (rebuy 後進錢圈 Ⅹ): 浴火鳳凰 with a second, far wider pair of wings
+  // beating slowly, five long tail plumes with an eye of flame on each, and
+  // every few seconds the whole bird flaring as it is reborn
+  immortal(k, t) {
+    const { ctx, c, u, R } = k;
+    const lt = k.still ? 0.8 : t;
+    const flap = Math.sin(lt * 1.6);
+    const cyc = (lt % 5) / 5;
+    const reborn = cyc < 0.16 ? 1 - cyc / 0.16 : 0;
+    ctx.globalCompositeOperation = 'lighter';
+    k.glow(c, c, R * 1.95, '255,170,40', 0.22 + 0.06 * Math.sin(lt * 3) + 0.25 * reborn);
+    if (!k.still && cyc < 0.2) {
+      const q = cyc / 0.2;
+      k.ring(R + q * k.px(44, 12.3), k.px(3 * (1 - q) + 0.6, 0.6), `rgba(255,214,120,${(0.8 * (1 - q)).toFixed(3)})`, '#fbbf24', 10 * u);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // a feather of flame: pale at the root, gold, red at the tip
+    const feather = (x, y, dir, len, hw) => {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(dir);
+      const g = ctx.createLinearGradient(0, 0, len, 0);
+      g.addColorStop(0, 'rgba(255,247,214,.96)'); g.addColorStop(0.45, 'rgba(251,191,36,.94)'); g.addColorStop(0.8, 'rgba(249,115,22,.85)'); g.addColorStop(1, 'rgba(220,38,38,0)');
+      ctx.fillStyle = g; k.leaf(len, hw, 0.36); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,251,235,.7)'; ctx.lineWidth = Math.max(0.5 * u, 0.3);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(len * 0.72, 0); ctx.stroke();
+      ctx.restore();
+    };
+    for (const side of [-1, 1]) {
+      for (let i = 8; i >= 0; i--) {
+        const q = i / 8; // 0 the lowest feather → 1 the highest
+        // roots close together on the side of the ring, the feathers fanning from
+        // straight out to nearly straight up: a wing, not a mane
+        const rootA = 0.3 - q * 0.75;
+        const dir = 0.12 - q * 1.2 + flap * 0.12 * (0.4 + q);
+        const [x, y] = k.at(side > 0 ? rootA : Math.PI - rootA, R - u);
+        feather(x, y, side > 0 ? dir : Math.PI - dir, k.px(49, 13.7) * (0.5 + 0.5 * Math.sin(q * Math.PI * 0.9 + 0.2)) * (1 + 0.06 * reborn), k.px(6.2, 1.75));
+      }
+    }
+    // the tail: five long plumes swaying, an eye near the end of each
+    for (let j = 0; j < 5; j++) {
+      const off = j - 2;
+      const dir = Math.PI / 2 + off * 0.3 + Math.sin(lt * 1.4 + j) * 0.12;
+      const len = k.px(46, 12.9) * (1 - Math.abs(off) * 0.11);
+      const [x, y] = k.at(Math.PI / 2 + off * 0.2, R - u);
+      feather(x, y, dir, len, k.px(4.6, 1.3));
+      const ex = x + Math.cos(dir) * len * 0.74;
+      const ey = y + Math.sin(dir) * len * 0.74;
+      ctx.fillStyle = `rgba(254,240,138,${k.edge(ex, ey).toFixed(3)})`; ctx.beginPath(); ctx.arc(ex, ey, k.px(3.4, 1), 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(13,148,136,${k.edge(ex, ey).toFixed(3)})`; ctx.beginPath(); ctx.arc(ex, ey, k.px(1.9, 0.55), 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(127,29,29,${k.edge(ex, ey).toFixed(3)})`; ctx.beginPath(); ctx.arc(ex, ey, k.px(0.8, 0.25), 0, TAU); ctx.fill();
+    }
+    DRAWERS.firebird(k, t);
+    // sparks of gold going up in front
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of k.parts(40, 0.6, () => ({ x: c + rnd(-46, 46) * u, y: c + rnd(10, 46) * u, vx: rnd(-0.2, 0.2) * u, vy: -rnd(0.6, 1.5) * u, life: 1, d: rnd(0.012, 0.022) }), 'immortalSparks')) {
+      p.x += p.vx; p.y += p.vy; p.life -= p.d;
+      if (k.off(p.x, p.y)) k.glow(p.x, p.y, k.px(2.6, 0.9), p.life > 0.6 ? '255,251,235' : '251,191,36', p.life * k.edge(p.x, p.y));
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  },
+
+  // 超載核心 (rebuy 次數 Ⅹ): 無限充能 inside three rings of a reactor turning
+  // against each other, a beam through the core above and below, everything
+  // running from cold blue to red-hot as the charge builds, then let go
+  overload(k, t) {
+    const { ctx, c, u, R } = k;
+    const lt = k.still ? 1.9 : t;
+    const charge = (lt % 2.2) / 2.2;
+    const hot = charge ** 3;
+    const tint = (a) => `rgba(${Math.round(34 + 221 * hot)},${Math.round(211 - 100 * hot)},${Math.round(238 - 200 * hot)},${a.toFixed(3)})`;
+    ctx.globalCompositeOperation = 'lighter';
+    k.glow(c, c, R * 1.95, hot > 0.5 ? '249,115,22' : '34,211,238', 0.14 + 0.2 * hot);
+    for (const dir of [-1, 1]) {
+      const len = k.px(48, 13.4);
+      const w = k.px(6, 1.7) * (0.55 + 0.9 * hot) * (1 + 0.15 * Math.sin(lt * 31));
+      const y0 = c + dir * R;
+      for (const [ww, style] of [[w, tint(0.6)], [w * 0.35, `rgba(255,255,255,${(0.5 + 0.4 * hot).toFixed(3)})`]]) {
+        const g = ctx.createLinearGradient(c, y0, c, y0 + dir * len);
+        g.addColorStop(0, style); g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g; ctx.fillRect(c - ww, Math.min(y0, y0 + dir * len), ww * 2, len);
+      }
+    }
+    // the rings: segments with gaps, each turning its own way, faster as it heats
+    const RINGS = [[k.px(30, 8.4), 6, 0.9], [k.px(38, 10.6), 8, -1.3], [k.px(46, 12.9), 10, 1.8]];
+    RINGS.forEach(([dr, n, speed], ri) => {
+      const r = R + dr + (k.still ? 0 : Math.sin(lt * 61 + ri * 2) * hot * hot * 1.2 * u);
+      const rot = lt * speed * (1 + 1.6 * hot) + ri;
+      ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = k.px(2.3 - ri * 0.3, 0.75); ctx.strokeStyle = tint(0.92); ctx.shadowColor = tint(1); ctx.shadowBlur = (5 + 7 * hot) * u;
+      for (let i = 0; i < n; i++) {
+        const a0 = rot + (i * TAU) / n;
+        ctx.beginPath(); ctx.arc(c, c, r, a0, a0 + (TAU / n) * 0.62); ctx.stroke();
+      }
+      ctx.restore();
+      // a bead riding each ring
+      const [bx, by] = k.at(-rot * 1.4, r);
+      k.glow(bx, by, k.px(5.5, 1.6), '255,255,255', 0.85 * k.edge(bx, by));
+    });
+    // arcing between the rings once it runs hot
+    if (hot > 0.35) {
+      ctx.save(); ctx.lineJoin = 'round'; ctx.lineWidth = k.px(1.1, 0.5); ctx.strokeStyle = `rgba(255,237,213,${Math.min(1, hot * 1.4).toFixed(3)})`; ctx.shadowColor = '#fb923c'; ctx.shadowBlur = 6 * u;
+      for (let b = 0; b < 4; b++) {
+        const a = rnd(TAU);
+        ctx.beginPath();
+        for (let j = 0; j <= 5; j++) {
+          const [x, y] = k.at(a + rnd(-0.07, 0.07), R + k.px(30, 8.4) + (j / 5) * k.px(16, 4.5));
+          if (j) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // warning lights at the four corners of the core
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = k.at(Math.PI / 4 + (i * TAU) / 4, R + k.px(22, 6.2));
+      k.glow(x, y, k.px(5, 1.5), '248,113,113', hot > 0.45 ? 0.9 * Math.abs(Math.sin(lt * 14)) : 0.12);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    DRAWERS.reload(k, t);
+  },
+
+  // 六翼 (亞軍 Ⅹ): 銀之翼 with two more pairs of wings, one raised and one swept
+  // down, a ring of moonlight behind them and a halo over the head
+  seraph(k, t) {
+    const { ctx, c, u, R } = k;
+    const lt = k.still ? 0.7 : t;
+    const beat = Math.sin(lt * 1.3);
+    ctx.globalCompositeOperation = 'lighter';
+    k.glow(c, c, R * 1.95, '186,200,255', 0.2 + 0.04 * beat);
+    // a crescent of moonlight behind them, turning slowly
+    const mr = R + k.px(46, 12.9);
+    ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(224,231,255,.85)'; ctx.shadowColor = '#c7d2fe'; ctx.shadowBlur = 6 * u;
+    for (let j = 0; j < 14; j++) {
+      const a = -Math.PI * 0.95 + lt * 0.1 + j * 0.09;
+      ctx.lineWidth = k.px(3.2, 0.9) * Math.sin(((j + 0.5) / 14) * Math.PI);
+      ctx.beginPath(); ctx.arc(c, c, mr, a, a + 0.1); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.globalCompositeOperation = 'source-over';
+    // a wing: seven feathers fanned about `baseA` (given for the right side)
+    const wing = (side, baseA, spread, len, lift) => {
+      for (let i = 6; i >= 0; i--) {
+        const q = i / 6;
+        const rootA = baseA + (q - 0.5) * 0.5;
+        const dir = baseA + (q - 0.5) * spread + lift;
+        const [x, y] = k.at(side > 0 ? rootA : Math.PI - rootA, R - u);
+        const L = len * (0.62 + 0.38 * Math.sin((1 - q) * Math.PI * 0.8 + 0.35));
+        ctx.save(); ctx.translate(x, y); ctx.rotate(side > 0 ? dir : Math.PI - dir);
+        const g = ctx.createLinearGradient(0, 0, L, 0);
+        g.addColorStop(0, 'rgba(255,255,255,.97)'); g.addColorStop(0.6, 'rgba(199,210,254,.92)'); g.addColorStop(1, 'rgba(129,140,248,0)');
+        ctx.fillStyle = g; ctx.shadowColor = '#a5b4fc'; ctx.shadowBlur = 5 * u;
+        k.leaf(L, k.px(5.2, 1.5), 0.4); ctx.fill();
+        ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = Math.max(0.5 * u, 0.3);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L * 0.78, 0); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    for (const side of [-1, 1]) {
+      wing(side, -1.02, 0.95, k.px(44, 12.3), -0.1 * beat);
+      wing(side, 0.88, 0.85, k.px(38, 10.6), 0.1 * beat);
+    }
+    DRAWERS.silverwing(k, t);
+    // the halo over the head, in front
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.save(); ctx.strokeStyle = 'rgba(254,249,195,.95)'; ctx.lineWidth = k.px(1.8, 0.6); ctx.shadowColor = '#fde68a'; ctx.shadowBlur = 8 * u;
+    ctx.beginPath(); ctx.ellipse(c, c - R - k.px(9, 2.5) + Math.sin(lt * 1.3) * k.px(1, 0.3), k.px(15, 4.2), k.px(4, 1.1), 0, 0, TAU); ctx.stroke(); ctx.restore();
+    // motes of light drifting up
+    for (const p of k.parts(28, 0.4, () => ({ x: c + rnd(-46, 46) * u, y: c + rnd(-10, 46) * u, vy: -rnd(0.25, 0.6) * u, ph: rnd(TAU), life: 1, d: rnd(0.008, 0.016) }), 'seraphMotes')) {
+      p.y += p.vy; p.life -= p.d;
+      if (k.off(p.x, p.y)) k.star4(p.x, p.y, k.px(3.6, 1.1), lt + p.ph, '#eef2ff', Math.sin(Math.min(1, p.life) * Math.PI) * k.edge(p.x, p.y));
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  },
+
+  // 海市蜃樓 (泡沫 Ⅹ): 泡沫幻境 under a castle in the air: it wavers like heat
+  // haze over its own upside-down double, between two pieces of rainbow, with
+  // three great bubbles drifting round
+  mirage(k, t) {
+    const { ctx, c, u, R } = k;
+    const lt = k.still ? 1 : t;
+    const W = k.px(80, 22);
+    const H = k.px(26, 7.2);
+    const baseY = c - R - k.px(16, 4.4);
+    // the skyline, left to right (-1 … 1) → height (0 … 1.25): a keep with a spire, two towers a side, walls between
+    const profile = (x) => {
+      const a = Math.abs(x);
+      if (a < 0.12) return 1 + ((0.12 - a) / 0.12) * 0.25;
+      if (a < 0.3) return 0.5;
+      if (a < 0.44) return 0.8 + Math.max(0, 0.07 - Math.abs(a - 0.37)) * 2.6;
+      if (a < 0.7) return 0.4;
+      if (a < 0.84) return 0.62 + Math.max(0, 0.07 - Math.abs(a - 0.77)) * 2.6;
+      return 0.25 * Math.max(0, (1 - a) / 0.16);
+    };
+    ctx.globalCompositeOperation = 'lighter';
+    k.glow(c, baseY - H * 0.4, W * 0.62, '186,230,253', 0.16);
+    const COLS = 30;
+    const cw = W / COLS;
+    for (let i = 0; i < COLS; i++) {
+      const xn = (i + 0.5) / COLS * 2 - 1;
+      const battlement = Math.abs(xn) > 0.12 && i % 2 ? 0.05 : 0;
+      const h = (profile(xn) + battlement) * H;
+      const x = c + xn * W * 0.5 - cw / 2 + Math.sin(lt * 2.6 + i * 0.55) * k.px(0.9, 0.25);
+      const sway = Math.sin(lt * 1.9 + i * 0.4) * k.px(1.1, 0.3);
+      const g = ctx.createLinearGradient(0, baseY, 0, baseY - h);
+      g.addColorStop(0, 'rgba(165,243,252,.35)'); g.addColorStop(0.5, 'rgba(216,180,254,.7)'); g.addColorStop(1, 'rgba(255,255,255,.92)');
+      ctx.fillStyle = g; ctx.fillRect(x, baseY - h + sway, cw * 1.08, h);
+      // its double, hanging upside down beneath, fainter
+      const g2 = ctx.createLinearGradient(0, baseY, 0, baseY + h * 0.45);
+      g2.addColorStop(0, 'rgba(186,230,253,.3)'); g2.addColorStop(1, 'rgba(186,230,253,0)');
+      ctx.fillStyle = g2; ctx.fillRect(x - sway, baseY, cw * 1.08, h * 0.45);
+    }
+    // lit windows
+    for (const [wx, wy, ph] of [[0, 0.7, 0], [-0.37, 0.5, 1.3], [0.37, 0.52, 2.1], [-0.77, 0.36, 3.2], [0.77, 0.38, 4]]) {
+      k.glow(c + wx * W * 0.5, baseY - wy * H, k.px(2.6, 0.75), '254,240,138', 0.5 + 0.5 * Math.sin(lt * 2.2 + ph));
+    }
+    // two pieces of rainbow, low on each side
+    const BOW = ['248,113,113', '251,191,36', '163,230,53', '56,189,248', '167,139,250'];
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = k.px(1.9, 0.55);
+    for (const side of [-1, 1]) {
+      BOW.forEach((rgb, n) => {
+        ctx.strokeStyle = `rgba(${rgb},${(0.7 + 0.2 * Math.sin(lt * 1.6 + n + side)).toFixed(3)})`;
+        const a0 = Math.PI / 2 + side * 0.55;
+        ctx.beginPath(); ctx.arc(c, c, R + k.px(33, 9.2) + n * k.px(2, 0.58), Math.min(a0, a0 + side * 0.95), Math.max(a0, a0 + side * 0.95)); ctx.stroke();
+      });
+    }
+    ctx.restore();
+    ctx.globalCompositeOperation = 'source-over';
+    DRAWERS.foam(k, t);
+    ctx.globalCompositeOperation = 'source-over';
+    // three great bubbles in front, each with its rim of colours and a window of light
+    for (let i = 0; i < 3; i++) {
+      const a = lt * 0.28 + (i * TAU) / 3 + 0.9;
+      const [x, y] = k.at(a, R + k.px(30, 8.4) + Math.sin(lt * 1.1 + i * 2) * k.px(3, 0.8));
+      const r = k.px(9.5, 2.7) * (1 + 0.05 * Math.sin(lt * 3 + i));
+      const edge = k.edge(x, y);
+      ctx.save(); ctx.globalAlpha = edge;
+      const fill = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+      fill.addColorStop(0, 'rgba(255,255,255,.28)'); fill.addColorStop(0.7, 'rgba(186,230,253,.08)'); fill.addColorStop(1, 'rgba(216,180,254,.3)');
+      ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+      const rim = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
+      rim.addColorStop(0, '#f9a8d4'); rim.addColorStop(0.5, '#a5f3fc'); rim.addColorStop(1, '#fde68a');
+      ctx.strokeStyle = rim; ctx.lineWidth = k.px(1.3, 0.45); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.ellipse(x - r * 0.38, y - r * 0.42, r * 0.22, r * 0.12, -0.6, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+  },
+
+  // 颶風眼 (最先出局 Ⅹ): 疾風 as the eye of a storm seen from above: three bands
+  // of cloud wound round it, turning, wreckage carried round and lightning
+  // going off inside the cloud
+  cyclone(k, t) {
+    const { ctx, c, u, R } = k;
+    const lt = k.still ? 1 : t;
+    const spin = lt * 0.85;
+    ctx.globalCompositeOperation = 'source-over';
+    for (let band = 0; band < 3; band++) {
+      // lightning inside this band, now and then
+      const bolt = Math.max(0, Math.sin(lt * 2.1 + band * 2.4)) ** 24;
+      for (let j = 0; j < 36; j++) {
+        const q = j / 35; // 0 at the eye wall → 1 out at the rim
+        const [x, y] = k.at(spin + (band * TAU) / 3 - q * 2.5, R + k.px(4, 1.1) + q * k.px(40, 11.2));
+        const s = k.px(13.5, 3.8) * (1 - q * 0.5);
+        const edge = k.edge(x, y);
+        const g = ctx.createRadialGradient(x, y, 0, x, y, s);
+        g.addColorStop(0, `rgba(241,245,249,${(0.6 * (1 - q * 0.5) * edge).toFixed(3)})`); g.addColorStop(0.5, `rgba(203,213,225,${(0.38 * (1 - q * 0.5) * edge).toFixed(3)})`); g.addColorStop(1, 'rgba(148,163,184,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, s, 0, TAU); ctx.fill();
+        if (bolt > 0.05 && j > 8 && j < 21) {
+          ctx.globalCompositeOperation = 'lighter';
+          k.glow(x, y, s * 1.2, '165,180,252', 0.6 * bolt * edge);
+          ctx.globalCompositeOperation = 'source-over';
+        }
+      }
+    }
+    // the wind you can see: thin arcs racing round, the inner ones fastest
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = k.px(0.9, 0.4);
+    for (let i = 0; i < 14; i++) {
+      const a = lt * (2.4 - i * 0.09) + i * 1.7;
+      ctx.strokeStyle = `rgba(241,245,249,${(0.22 + 0.2 * Math.sin(lt * 3 + i)).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(c, c, R + k.px(7, 2) + i * k.px(2.9, 0.8), a, a + 0.5 + (i % 3) * 0.15); ctx.stroke();
+    }
+    ctx.restore();
+    // the eye wall: a bright rim of cloud right round the eye
+    k.ring(R + k.px(3.5, 1), k.px(4.5, 1.3), 'rgba(241,245,249,.42)', '#e2e8f0', 8 * u);
+    ctx.globalCompositeOperation = 'source-over';
+    // wreckage carried round, faster the nearer the eye
+    for (const p of k.parts(34, 0.5, () => ({ a: rnd(TAU), r: R + rnd(8, 42) * u, rot: rnd(TAU), plank: Math.random() < 0.5, life: 1, d: rnd(0.004, 0.009) }), 'cycloneWreck')) {
+      const near = 1 - Math.min(1, (p.r - R) / (44 * u));
+      p.a += 0.035 + 0.05 * near; p.rot += 0.13; p.life -= p.d;
+      const [x, y] = k.at(p.a, p.r);
+      const alpha = Math.sin(Math.min(1, p.life) * Math.PI) * k.edge(x, y);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot); ctx.globalAlpha = alpha;
+      if (p.plank) { ctx.fillStyle = '#a16207'; ctx.fillRect(-k.px(2.6, 0.8), -k.px(0.7, 0.25), k.px(5.2, 1.6), k.px(1.4, 0.5)); } else { ctx.fillStyle = '#4ade80'; k.leaf(k.px(5, 1.5), k.px(1.5, 0.5), 0.45); ctx.fill(); }
+      ctx.restore();
+    }
+    DRAWERS.gale(k, t);
+  },
+
+  // 虛空之眼 (逆轉拿下 Ⅹ): 深淵暗影 with a great eye opened over the head,
+  // looking from side to side and blinking, its light falling in rays, and
+  // smaller eyes opening and closing in the dark round it
+  voideye(k, t) {
+    const { ctx, c, u, R } = k;
+    const lt = k.still ? 1.2 : t;
+    // the lids part and close: mostly open, a quick blink every few seconds
+    const lids = (ph) => {
+      const p = (lt + ph) % 4.6;
+      return p < 0.12 ? 1 - p / 0.12 : p < 0.26 ? (p - 0.12) / 0.14 : 1;
+    };
+    // an eye of half-width `w` at (x, y): `open` 0 … 1, `look` -1 … 1 across it
+    const eye = (x, y, w, open, look, rot) => {
+      const h = w * 0.4 * open;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+      const shape = () => {
+        ctx.beginPath(); ctx.moveTo(-w, 0); ctx.quadraticCurveTo(0, -h * 2, w, 0); ctx.quadraticCurveTo(0, h * 2, -w, 0); ctx.closePath();
+      };
+      ctx.shadowColor = '#e879f9'; ctx.shadowBlur = w * 0.55;
+      shape(); ctx.fillStyle = 'rgba(12,4,30,.96)'; ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.save(); shape(); ctx.clip();
+      const ir = w * 0.42;
+      const ix = look * w * 0.3;
+      const g = ctx.createRadialGradient(ix, 0, ir * 0.15, ix, 0, ir);
+      g.addColorStop(0, '#fdf4ff'); g.addColorStop(0.35, '#e879f9'); g.addColorStop(0.8, '#7e22ce'); g.addColorStop(1, '#2e1065');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ix, 0, ir, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#05010d'; ctx.beginPath(); ctx.ellipse(ix, 0, ir * 0.17, ir * 0.84, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.beginPath(); ctx.arc(ix - ir * 0.32, -ir * 0.3, ir * 0.14, 0, TAU); ctx.fill();
+      ctx.restore();
+      shape(); ctx.strokeStyle = 'rgba(240,171,252,.95)'; ctx.lineWidth = Math.max(w * 0.07, 0.5); ctx.stroke();
+      ctx.restore();
+    };
+    const ex = c;
+    const ey = c - R - k.px(29, 8.1);
+    const ew = k.px(27, 7.5);
+    const open = lids(0);
+    // its light, behind everything: rays fanning down past the head
+    ctx.globalCompositeOperation = 'lighter';
+    k.glow(ex, ey, ew * 1.5, '232,121,249', 0.3 * open);
+    for (let i = -3; i <= 3; i++) {
+      const a = Math.PI / 2 + i * 0.3 + Math.sin(lt * 0.8) * 0.12;
+      const len = k.px(70, 19.6);
+      const g = ctx.createLinearGradient(ex, ey, ex + Math.cos(a) * len, ey + Math.sin(a) * len);
+      g.addColorStop(0, `rgba(232,121,249,${(0.3 * open).toFixed(3)})`); g.addColorStop(1, 'rgba(232,121,249,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(ex, ey); ctx.arc(ex, ey, len, a - 0.06, a + 0.06); ctx.closePath(); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    DRAWERS.abyss(k, t);
+    ctx.globalCompositeOperation = 'source-over';
+    // the eyes themselves, in front of the shadow
+    [0.5, 1.2, 1.94, 2.64, -0.35, 3.49].forEach((a, i) => {
+      const [x, y] = k.at(a, R + k.px(38, 10.6));
+      ctx.save(); ctx.globalAlpha = k.edge(x, y);
+      eye(x, y, k.px(7.2, 2), lids(i * 1.37 + 0.8), Math.sin(lt * 1.1 + i * 2), a + Math.PI / 2);
+      ctx.restore();
+    });
+    eye(ex, ey, ew, open, Math.sin(lt * 0.8), 0);
+  },
 };
 
 /** Frame ids this renderer can draw. */
