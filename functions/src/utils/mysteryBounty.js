@@ -222,6 +222,24 @@ export function pickRandomSlot(bounty, players, random = Math.random) {
   return free[Math.min(free.length - 1, Math.floor(random() * free.length))].slot;
 }
 
+/**
+ * Draw for every waiting ticket at once (system draw), oldest ticket first,
+ * while envelopes last. drawnAt steps by 1 ms so screens reveal them in order.
+ * @return {{ players: object[], draws: {id: string, slot: number}[] }}
+ */
+export function drawAllPending(bounty, players = [], random = Math.random, now = Date.now()) {
+  const waiting = pendingTickets(players).sort((a, b) => (a.at || 0) - (b.at || 0));
+  let next = players;
+  const draws = [];
+  for (const ticket of waiting) {
+    const slot = pickRandomSlot(bounty, next, random);
+    if (slot === null) break;
+    next = setTicketEnvelope(next, ticket.id, slot, now + draws.length);
+    draws.push({ id: ticket.id, slot });
+  }
+  return { players: next, draws };
+}
+
 /** A free slot of a tier (manual draw: the host picks what was in the envelope). */
 export function slotOfTier(bounty, players, tier) {
   return remainingSlots(bounty, players).find((s) => s.tier === tier)?.slot ?? null;

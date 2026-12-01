@@ -1182,8 +1182,14 @@
       "envelope": "Envelope",
       "slot": "Slot machine",
       "wheel": "Wheel",
-      "random": "Random"
-    }
+      "random": "Random",
+      "instant": "Show at once"
+    },
+    "skip": "Skip",
+    "skipAll": "Skip all ({n})",
+    "drawAll": "Draw all ({n})",
+    "drawAllConfirm": "Tap again to draw for everyone",
+    "drawAllAsk": "Draw all {n} waiting envelopes at once?"
   },
   "share": {
     "invite": "Share invite link",
@@ -1529,20 +1535,6 @@
         "t8": "Steadfast",
         "t9": "Undying Spirit",
         "t10": "Indestructible"
-      },
-      "nightOwl": {
-        "desc": "Games finished 1–6 a.m.",
-        "t1": "Night Owl",
-        "t2": "Late Nighter",
-        "t3": "Night Walker",
-        "t4": "Midnight Player",
-        "t5": "Night City Lord",
-        "t6": "Dark Knight",
-        "t7": "Moonlight Gambler",
-        "t8": "Night Emperor",
-        "t9": "Eternal Night",
-        "t10": "Moon God",
-        "hint": "The city sleeps; your game is just getting started"
       },
       "avenger": {
         "desc": "Sent home the player who knocked you out, in the same game",
@@ -1902,18 +1894,6 @@
         "t9": "Undying Fighting Spirit",
         "t10": "The Eternal Unbroken Soul"
       },
-      "nightOwl": {
-        "t1": "Night-Prowling Cat",
-        "t2": "Traveler Home by Night",
-        "t3": "Nightwalker",
-        "t4": "Midnight Card Player",
-        "t5": "Lord of the Sleepless City",
-        "t6": "Knight of the Dark Night",
-        "t7": "Moonlit Gambler",
-        "t8": "Emperor of the Night",
-        "t9": "Monarch of Endless Night",
-        "t10": "Deity of the Moon"
-      },
       "avenger": {
         "t1": "Ember of Vengeance",
         "t2": "Eye for an Eye",
@@ -2013,7 +1993,6 @@
       "thunder": "Thunder",
       "coin": "Golden Rule",
       "king": "King of Kings",
-      "night": "Eternal Night",
       "frost": "Undying Frost",
       "abyss": "Abyssal Shadow",
       "tide": "Raging Tide",

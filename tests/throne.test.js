@@ -126,7 +126,7 @@ describe('稱號圖鑑 王座 section', () => {
     const throne = w.find('[data-testid="throne"]');
     expect(throne.exists()).toBe(true);
     // The header counts tiers held out of every tier (28 families × 10), not families
-    expect(w.text()).toMatch(/已解鎖 \d+ \/ 280/);
+    expect(w.text()).toMatch(/已解鎖 \d+ \/ 270/);
     const card = (id) => throne.find(`[data-crown="${id}"]`);
     expect(throne.findAll('[data-crown]')).toHaveLength(5);
 
@@ -244,7 +244,7 @@ describe('稱號圖鑑 family cards and their detail', () => {
     expect(host.find('[data-testid="tier-next"]').text()).toBe('下一階：開房');
 
     // Hidden and locked: ??? and the riddle only, no ladder
-    const owl = w.find('[data-family="nightOwl"]');
+    const owl = w.find('[data-family="avenger"]');
     expect(owl.text()).toContain('???');
     expect(owl.find('.tv-hint').exists()).toBe(true);
     expect(owl.find('.tv-ladder').exists()).toBe(false);
@@ -311,7 +311,7 @@ describe('稱號圖鑑 tabs', () => {
     const w = await mountCodex();
     const tab = (id) => w.find(`[data-testid="codex-tabs"] [data-tab="${id}"]`);
     expect(tab('titles').classes()).toContain('active');
-    expect(tab('titles').text()).toContain('/ 280');
+    expect(tab('titles').text()).toContain('/ 270');
     // 38 frames, 印鈔機 (worn this month) the only one earned
     expect(tab('frames').text()).toContain(`1 / ${FRAME_TIERS.length + THEME_FRAMES.length + APEX_FRAMES.length + CROWN_FRAMES.length}`);
     expect(w.find('[data-testid="throne"]').exists()).toBe(true);
@@ -359,7 +359,7 @@ describe('稱號圖鑑 頭像框 tab', () => {
     const regularFrame = THEME_FRAMES.find((f) => f.family === 'regular');
     expect(tile(regularFrame.id).find('.tv-frame-sub').text()).toBe(`第 1/${regularFrame.minTier} 階`);
     // A hidden family not found yet stays ???
-    expect(tile(THEME_FRAMES.find((f) => f.family === 'nightOwl').id).find('.tv-frame-sub').text()).toBe('???');
+    expect(tile(THEME_FRAMES.find((f) => f.family === 'avenger').id).find('.tv-frame-sub').text()).toBe('???');
     // 印鈔機 won last month: its throne frame can be worn
     expect(tile('mint').classes()).toContain('earned');
     expect(tile('mint').find('.tv-frame-sub').text()).toBe('已獲得');

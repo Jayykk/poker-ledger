@@ -12,7 +12,7 @@ import { applyFxLite, isFxLite } from '../src/utils/fx.js';
 // 我的 → 頭像框: 等級框 / 主題框 / 王座框 groups, 只顯示已獲得 (on by default),
 // and the 簡化特效 switch.
 // 12 titles held → bronze; hotStreak at 5 earns its themed frame, hunter at 4
-// doesn't yet; nightOwl / badBeat are hidden families not found yet.
+// doesn't yet; avenger / badBeat are hidden families not found yet.
 const myDoc = {
   ladder: 2,
   unlocked: { hotStreak: { tier: 5, at: 3 }, hunter: { tier: 4, at: 2 }, regular: { tier: 3, at: 1 } },
@@ -111,7 +111,7 @@ describe('頭像框 picker', () => {
     expect(hunter.classes()).toContain('locked');
     expect(hunter.attributes('disabled')).toBeDefined();
     // Hidden families not found yet: the frame's own name only, never the title's
-    for (const family of ['nightOwl', 'badBeat']) {
+    for (const family of ['avenger', 'badBeat']) {
       expect(themes.find(`[data-frame="${themed(family)}"]`).text()).not.toContain(zhTW.titles.families[family].t5);
     }
     expect(w.find('[data-testid="frame-crowns"]').findAll('[data-frame]')).toHaveLength(5);

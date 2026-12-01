@@ -174,7 +174,6 @@ export const THEME_FRAMES = Object.freeze([
   // 黃金律 ('gold' is the tier frame)
   Object.freeze({ id: 'coin', family: 'netWin', minTier: THEME_FRAME_MIN_TIER }),
   Object.freeze({ id: 'king', family: 'champion', minTier: THEME_FRAME_MIN_TIER }),
-  Object.freeze({ id: 'night', family: 'nightOwl', minTier: THEME_FRAME_MIN_TIER }),
   Object.freeze({ id: 'frost', family: 'coldStreak', minTier: THEME_FRAME_MIN_TIER }),
   Object.freeze({ id: 'abyss', family: 'badBeat', minTier: THEME_FRAME_MIN_TIER }),
   Object.freeze({ id: 'tide', family: 'hunter', minTier: THEME_FRAME_MIN_TIER }),
@@ -282,7 +281,6 @@ export const TITLE_LADDERS = Object.freeze({
   host: [3, 5, 10, 20, 35, 50, 75, 100, 150, 250], // top 72 → 6
   hotStreak: [2, 3, 4, 5, 6, 8, 10, 12, 15, 20], // top 8 → 6
   coldStreak: [2, 3, 4, 6, 8, 10, 13, 16, 20, 25], // top 12 → 6
-  nightOwl: [1, 3, 5, 10, 15, 20, 30, 40, 60, 100], // top 1 → 1
 });
 
 // The 1..4 ladders before ten steps: { oldTier: threshold } per family, only
@@ -317,7 +315,6 @@ const LEGACY_LADDERS = Object.freeze({
   host: { 1: 5, 2: 15, 3: 40, 4: 100 },
   hotStreak: { 2: 4, 3: 7, 4: 10 },
   coldStreak: { 2: 4, 3: 7, 4: 10 },
-  nightOwl: { 3: 10 },
 });
 
 const num = (value) => Number(value) || 0;
@@ -433,8 +430,19 @@ export const TITLE_FAMILIES = Object.freeze([
   family('host', 'attendance', (s) => num(total(s).hostedGames)),
   family('hotStreak', 'attendance', (s) => num(total(s).winStreakBest)),
   family('coldStreak', 'attendance', (s) => num(total(s).lossStreakBest)),
-  family('nightOwl', 'attendance', (s) => num(total(s).nightGames), { hidden: true }),
 ]);
+
+// Families taken out of the catalog (nightOwl 夜貓子, 2026-12: games ending
+// 01:00–06:00, nobody got past its first step). What a player had stays in
+// `unlocked` and still counts toward the frames, so no frame drops; it is no
+// longer shown, picked or listed, and its themed frame is gone with it.
+export const RETIRED_TITLE_FAMILIES = Object.freeze(['nightOwl']);
+const isRetiredFamily = (id) => RETIRED_TITLE_FAMILIES.includes(id);
+// A retired family's old 1..4 steps on the ten-step ladder it left with
+// ({ oldTier: tier }), so a doc from before the ladders still counts what it
+// did while the family was in the catalog (nightOwl's old step 3 = 10 games
+// = tier 4 of 1, 3, 5, 10, …)
+const RETIRED_LEGACY_TIERS = Object.freeze({ nightOwl: Object.freeze({ 3: 4 }) });
 
 // A crown's one step. Stored in displays as is, so it stays 4 from the old
 // ladders; the badge styles crowns by family (red-gold + crown icon), not by
@@ -535,8 +543,10 @@ export function legacyTier(id, oldTier) {
  * before them (no `ladder`) get each stats family's tier mapped (legacyTier)
  * and their stored display dropped, so it is resolved again from the mapped
  * tiers (effectiveDisplay) instead of showing an old tier number under the
- * new rarity. Crowns, families this build doesn't know and everything else
- * on the doc stay as they are. Docs already on the ladders come back as is.
+ * new rarity. A retired family's tier is mapped the way it was when it left
+ * (RETIRED_LEGACY_TIERS). Crowns, families this build doesn't know and
+ * everything else on the doc stay as they are. Docs already on the ladders
+ * come back as is.
  *
  * @param {?object} doc userTitles doc.
  * @return {?object}
@@ -547,7 +557,9 @@ export function upgradeTitlesDoc(doc) {
   for (const [id, entry] of Object.entries(doc.unlocked || {})) {
     const stats = getTitleFamily(id)?.source === TITLE_SOURCES.STATS;
     const valid = entry && Number.isInteger(entry.tier) && entry.tier > 0;
-    unlocked[id] = stats && valid ? { ...entry, tier: legacyTier(id, entry.tier) } : entry;
+    const retiredTier = valid ? RETIRED_LEGACY_TIERS[id]?.[entry.tier] : undefined;
+    if (stats && valid) unlocked[id] = { ...entry, tier: legacyTier(id, entry.tier) };
+    else unlocked[id] = retiredTier ? { ...entry, tier: retiredTier } : entry;
   }
   return { ...doc, unlocked, display: null, ladder: TITLE_LADDER_VERSION };
 }
@@ -928,7 +940,7 @@ export function validateTitlePrefs(input, current, unlocked, crownCtx = null) {
   const data = input || {};
   const next = { ...base };
   const held = new Set(wornCrowns(crownCtx));
-  const pickable = (id) => (isCrownId(id) ? held.has(id) : !!unlocked?.[id]);
+  const pickable = (id) => (isCrownId(id) ? held.has(id) : !!unlocked?.[id] && !isRetiredFamily(id));
 
   if (data.mode !== undefined) {
     if (!TITLE_MODES.includes(data.mode)) return { error: 'bad-mode' };
@@ -999,7 +1011,7 @@ export function resolveTitle(unlocked, prefs, crownCtx = null) {
   const crownTitle = (id) => ({ familyId: id, tier: CROWN_TIER, month: crownCtx.month });
   if (p.mode === 'pick' && p.titleId) {
     if (crowns.includes(p.titleId)) return crownTitle(p.titleId);
-    if (!isCrownId(p.titleId) && map[p.titleId]?.tier > 0) {
+    if (!isCrownId(p.titleId) && !isRetiredFamily(p.titleId) && map[p.titleId]?.tier > 0) {
       return { familyId: p.titleId, tier: pickedTitleTier(map[p.titleId].tier, p.titleTier) };
     }
   }
@@ -1009,7 +1021,7 @@ export function resolveTitle(unlocked, prefs, crownCtx = null) {
     return i === -1 ? TITLE_FAMILIES.length : i;
   };
   const best = Object.entries(map)
-    .filter(([id, entry]) => entry && entry.tier > 0 && !isCrownId(id))
+    .filter(([id, entry]) => entry && entry.tier > 0 && !isCrownId(id) && !isRetiredFamily(id))
     .sort(([idA, a], [idB, b]) =>
       (b.tier - a.tier) || (num(b.at) - num(a.at)) || (order(idA) - order(idB)))[0];
   return best ? { familyId: best[0], tier: best[1].tier } : null;
@@ -1069,7 +1081,9 @@ export function effectiveDisplay(doc, month) {
   // after), and a viewer must not show a crown that wearsCrown denies.
   const crownBound = isCrownId(stored?.familyId) || !!getCrownFrame(stored?.frame)
     || wornCrowns(crownCtx).length > 0;
-  if (stored && stored.frame !== undefined && !crownBound) return stored;
+  // A display written while its title was still in the catalog
+  const retired = isRetiredFamily(stored?.familyId);
+  if (stored && stored.frame !== undefined && !crownBound && !retired) return stored;
   return resolveDisplay(current?.unlocked, current?.prefs, crownCtx);
 }
 

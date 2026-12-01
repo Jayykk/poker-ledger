@@ -86,6 +86,7 @@
       @done="onStageDone"
       @close="setMysteryStage(false)"
       @draw="onStageDraw"
+      @draw-all="onStageDrawAll"
     />
   </div>
 </template>
@@ -180,6 +181,17 @@ async function onStageDraw(ticket, slot) {
   if (ok) stageMarkDrawn(ticket.id, slot); // reveal now, don't wait for the listener
   else console.warn('Stage draw failed:', gameStoreForStage.error);
   return ok;
+}
+
+// 全部抽完 on the stage: one write, then every draw queued for its reveal
+async function onStageDrawAll() {
+  const draws = await gameStoreForStage.mysteryDrawAll(stageGameId.value);
+  if (!draws) {
+    console.warn('Stage draw all failed:', gameStoreForStage.error);
+    return false;
+  }
+  draws.forEach((d) => stageMarkDrawn(d.id, d.slot));
+  return true;
 }
 
 

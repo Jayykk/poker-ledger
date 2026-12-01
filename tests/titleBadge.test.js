@@ -111,8 +111,8 @@ describe('TitleBadge', () => {
   });
 
   it('can show a given family + tier (codex / picker)', () => {
-    const w = mountBadge({ familyId: 'nightOwl', tier: 1 });
-    expect(w.text()).toBe('夜貓子');
+    const w = mountBadge({ familyId: 'host', tier: 1 });
+    expect(w.text()).toBe('開房');
     expect(w.classes()).toContain('common');
     const legendary = mountBadge({ familyId: 'champion', tier: 8 });
     expect(legendary.classes()).toContain('legendary');
@@ -151,11 +151,13 @@ describe('TitleBadge in the owner\'s name set (中二版)', () => {
   });
 
   it('familyId mode takes the set as a prop (picker / 圖鑑); none or an unknown one is classic', () => {
-    expect(mountBadge({ familyId: 'nightOwl', tier: 10, nameSet: 'chuuni' }).text()).toBe('月神');
+    expect(mountBadge({ familyId: 'coldStreak', tier: 10, nameSet: 'chuuni' }).text()).toBe('永劫不滅之魂');
     expect(mountBadge({ familyId: 'badBeat', tier: 10, nameSet: 'chuuni' }).text()).toBe('萬惡的卑鄙之王');
-    expect(mountBadge({ familyId: 'nightOwl', tier: 1, nameSet: 'classic' }).text()).toBe('夜貓子');
-    expect(mountBadge({ familyId: 'nightOwl', tier: 1 }).text()).toBe('夜貓子');
-    expect(mountBadge({ familyId: 'nightOwl', tier: 1, nameSet: 'emo' }).text()).toBe('夜貓子');
+    expect(mountBadge({ familyId: 'host', tier: 1, nameSet: 'classic' }).text()).toBe('開房');
+    expect(mountBadge({ familyId: 'host', tier: 1 }).text()).toBe('開房');
+    expect(mountBadge({ familyId: 'host', tier: 1, nameSet: 'emo' }).text()).toBe('開房');
+    // A title taken out of the catalog has no name left: nothing shows
+    expect(mountBadge({ familyId: 'nightOwl', tier: 1 }).text()).toBe('');
   });
 
   it('a chuuni name this language lacks falls back to the classic one', async () => {
