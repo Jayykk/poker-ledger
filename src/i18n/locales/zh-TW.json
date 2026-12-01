@@ -1182,8 +1182,14 @@
       "envelope": "信封",
       "slot": "拉霸機",
       "wheel": "轉盤",
-      "random": "隨機"
-    }
+      "random": "隨機",
+      "instant": "直接揭曉"
+    },
+    "skip": "跳過",
+    "skipAll": "全部跳過（{n}）",
+    "drawAll": "全部抽完（{n} 個）",
+    "drawAllConfirm": "再按一次，幫所有人抽",
+    "drawAllAsk": "要幫等著抽的 {n} 個信封一次抽完嗎？"
   },
   "share": {
     "invite": "分享邀請連結",

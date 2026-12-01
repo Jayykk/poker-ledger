@@ -1182,8 +1182,14 @@
       "envelope": "Envelope",
       "slot": "Slot machine",
       "wheel": "Wheel",
-      "random": "Random"
-    }
+      "random": "Random",
+      "instant": "Show at once"
+    },
+    "skip": "Skip",
+    "skipAll": "Skip all ({n})",
+    "drawAll": "Draw all ({n})",
+    "drawAllConfirm": "Tap again to draw for everyone",
+    "drawAllAsk": "Draw all {n} waiting envelopes at once?"
   },
   "share": {
     "invite": "Share invite link",

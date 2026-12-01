@@ -34,7 +34,7 @@ import { LINK_READ_TIMEOUT_MS, LINK_READ_TRIES, isTransientReadError, withTimeou
 import {
   gameBountyPerEntry, planKnockout, applyKnockout, resetHeadForReentry, restoreHeadAfterReentryUndo,
   isKnockoutBounty, isMysteryBounty, mysteryPhaseActive, freeSlotCount, addTicket, removeTicket,
-  setTicketEnvelope, remainingSlots, allTickets,
+  setTicketEnvelope, remainingSlots, allTickets, drawAllPending,
 } from '../../utils/bounty.js';
 import {
   TX_TYPE_ELIMINATE,
@@ -1214,6 +1214,33 @@ export const useGameStore = defineStore('game', () => {
     }
   };
 
+  /**
+   * System draw for everyone waiting, in one write. Resolves to the draws made
+   * ([{ id, slot }], oldest ticket first), or false when it failed.
+   */
+  const mysteryDrawAll = async (targetGameId = gameId.value) => {
+    if (!targetGameId) return false;
+    const secureRandom = () => {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      return buf[0] / 2 ** 32;
+    };
+    try {
+      let draws = [];
+      await commitRoster(targetGameId, (players, gameData) => {
+        if (gameData.bounty?.drawMode === 'manual') throw new Error('Physical envelopes are recorded one by one');
+        const result = drawAllPending(gameData.bounty, players, secureRandom);
+        draws = result.draws;
+        return { players: result.players };
+      });
+      return draws;
+    } catch (err) {
+      console.error('Mystery draw all error:', err);
+      error.value = err.message;
+      return false;
+    }
+  };
+
   /** Put a drawn envelope back (the ticket waits again). */
   const mysteryUndoDraw = async (ticketId) => {
     if (!gameId.value) return false;
@@ -1436,6 +1463,7 @@ export const useGameStore = defineStore('game', () => {
     undoEliminationTx,
     undoReentryTx,
     mysteryDraw,
+    mysteryDrawAll,
     mysteryUndoDraw,
     mysteryFinalDraws,
     updateMysteryEnvelopes,
