@@ -248,7 +248,8 @@
       "notificationUnsupported": "此瀏覽器不支援通知功能",
       "pushNeedsHomeScreen": "iPhone 要先把網頁加入主畫面，從主畫面打開才能開啟推播",
       "pushUnconfigured": "推播還沒設定好，請稍後再試",
-      "pushFailed": "開啟推播失敗，請稍後再試"
+      "pushFailed": "開啟推播失敗，請稍後再試",
+      "pushNeedsUpdate": "有新版本，請先更新 App 再開啟推播"
     },
     "lineNotify": "LINE 推播通知",
     "themes": {

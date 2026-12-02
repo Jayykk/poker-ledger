@@ -86,6 +86,20 @@ async function workerRegistration() {
   return navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
 }
 
+// A newer sw.js waiting (or just found) means the worker running this page
+// may be an older one, without the push handler: pushes to it would show
+// nothing (and iOS may then revoke the permission). The update prompt
+// (main.js) shows on its own; push is turned on after it. A first install
+// has nothing older running.
+async function updatePending(registration) {
+  if (!navigator.serviceWorker.controller) return false;
+  await Promise.race([
+    Promise.resolve(registration.update?.()).catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 5000)),
+  ]);
+  return !!(registration.waiting || registration.installing);
+}
+
 async function messagingApi() {
   const api = await import('firebase/messaging');
   if (!(await api.isSupported())) return null;
@@ -175,7 +189,8 @@ export async function updatePushLocale(uid, locale) {
  *
  * @param {string} uid Signed-in user.
  * @return {Promise<{ok: boolean, reason?: string}>} reason: one of
- *   pushSupport()'s, 'dismissed' (the prompt was closed) or 'failed'.
+ *   pushSupport()'s, 'needs-update' (a newer sw.js is waiting: update first),
+ *   'dismissed' (the prompt was closed) or 'failed'.
  */
 export async function enablePush(uid) {
   if (!uid) return { ok: false, reason: 'failed' };
@@ -185,6 +200,7 @@ export async function enablePush(uid) {
   try {
     const permission = await Notification.requestPermission();
     if (permission !== 'granted') return { ok: false, reason: permission === 'denied' ? 'blocked' : 'dismissed' };
+    if (await updatePending(await workerRegistration())) return { ok: false, reason: 'needs-update' };
     const token = await currentToken();
     if (!token) return { ok: false, reason: 'unsupported' };
     const id = await tokenId(token);

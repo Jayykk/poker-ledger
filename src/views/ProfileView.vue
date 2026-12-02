@@ -611,6 +611,7 @@ const toggleSound = () => {
 // Why it couldn't be turned on, as the toast says it (closing the prompt: nothing)
 const PUSH_ERRORS = {
   'needs-home-screen': 'profile.errors.pushNeedsHomeScreen',
+  'needs-update': 'profile.errors.pushNeedsUpdate',
   blocked: 'profile.errors.notificationDenied',
   unsupported: 'profile.errors.notificationUnsupported',
   unconfigured: 'profile.errors.pushUnconfigured',

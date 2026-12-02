@@ -1,4 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  describe, it, expect, vi, beforeEach, afterEach,
+} from 'vitest';
 import { STORAGE_KEYS } from '../src/utils/constants.js';
 
 // 推播通知 refresh on app start: keeps the registration current, but a logout
@@ -30,9 +32,15 @@ vi.mock('firebase/messaging', () => ({
 vi.stubEnv('VITE_FIREBASE_VAPID_KEY', 'test-vapid');
 vi.stubGlobal('Notification', { permission: 'granted', requestPermission: async () => 'granted' });
 vi.stubGlobal('PushManager', function PushManager() {});
+// The app's worker: `controller` / `registration` are set per test
+const sw = vi.hoisted(() => ({ controller: null, registration: {} }));
 Object.defineProperty(navigator, 'serviceWorker', {
   configurable: true,
-  value: { getRegistration: async () => ({}), register: async () => ({}) },
+  value: {
+    get controller() { return sw.controller; },
+    getRegistration: async () => sw.registration,
+    register: async () => sw.registration,
+  },
 });
 
 const {
@@ -208,5 +216,34 @@ describe('turning on', () => {
     fake.getToken.mockResolvedValue('tok-1');
     expect(await enablePush('me')).toEqual({ ok: true });
     expect(readPushDevice().uid).toBe('me');
+  });
+
+  describe('an older sw.js still running (an update not accepted yet)', () => {
+    afterEach(() => {
+      sw.controller = null;
+      sw.registration = {};
+    });
+
+    it('an update waiting: update first (the old worker has no push handler)', async () => {
+      sw.controller = {};
+      sw.registration = { waiting: {}, update: async () => {} };
+      fake.getToken.mockResolvedValue('tok-1');
+      expect(await enablePush('me')).toEqual({ ok: false, reason: 'needs-update' });
+      expect(fake.setDoc).not.toHaveBeenCalled();
+    });
+
+    it('an update found by the check: update first too', async () => {
+      sw.controller = {};
+      const registration = { update: async () => { registration.installing = {}; } };
+      sw.registration = registration;
+      expect(await enablePush('me')).toEqual({ ok: false, reason: 'needs-update' });
+    });
+
+    it('up to date: turned on', async () => {
+      sw.controller = {};
+      sw.registration = { update: async () => {} };
+      fake.getToken.mockResolvedValue('tok-1');
+      expect(await enablePush('me')).toEqual({ ok: true });
+    });
   });
 });

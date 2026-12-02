@@ -20,7 +20,7 @@ export function usePushNotification() {
   /**
    * Flip it. Turning on asks for permission (call from the tap). error:
    * 'needs-home-screen' | 'unsupported' | 'blocked' | 'unconfigured' |
-   * 'dismissed' | 'failed'.
+   * 'needs-update' | 'dismissed' | 'failed'.
    */
   const toggleNotifications = async (uid) => {
     if (notificationsEnabled.value) {

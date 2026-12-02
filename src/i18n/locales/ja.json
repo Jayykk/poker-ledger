@@ -248,7 +248,8 @@
       "notificationUnsupported": "このブラウザは通知をサポートしていません",
       "pushNeedsHomeScreen": "iPhone ではホーム画面に追加し、ホーム画面から開くと通知をオンにできます",
       "pushUnconfigured": "プッシュ通知はまだ設定されていません。しばらくしてからお試しください",
-      "pushFailed": "プッシュ通知をオンにできませんでした。しばらくしてからお試しください"
+      "pushFailed": "プッシュ通知をオンにできませんでした。しばらくしてからお試しください",
+      "pushNeedsUpdate": "新しいバージョンがあります。アプリを更新してからプッシュ通知をオンにしてください"
     },
     "lineNotify": "LINE プッシュ通知",
     "themes": {
