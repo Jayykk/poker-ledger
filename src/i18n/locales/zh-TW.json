@@ -63,7 +63,7 @@
     "guestName": "訪客暱稱（可選）",
     "defaultGuestName": "訪客",
     "passkeyLogin": "使用通行密鑰登入",
-    "passkeySignUpOpen": "第一次來？用通行密鑰建立帳號",
+    "passkeySignUpOpen": "第一次使用？建立帳號",
     "passkeySignUpHint": "不用 LINE 或 Email，填暱稱後用 Face ID／指紋建立通行密鑰。之後在這台裝置（或同步通行密鑰的裝置）都能直接登入。",
     "passkeySignUp": "建立帳號",
     "passkeyLoginFailed": "通行密鑰登入失敗，請再試一次",
@@ -96,7 +96,8 @@
     "lineLinkFailed": "綁定 LINE 失敗，請再試一次",
     "lineHasAccount": "這個 LINE 已經有自己的帳號了，不能綁定。請改用 LINE 登入，再到「我的」新增通行密鑰",
     "lineInUse": "這個 LINE 已經綁定在其他帳號上了",
-    "lineAlreadyLinked": "這個帳號已經綁定了另一個 LINE"
+    "lineAlreadyLinked": "這個帳號已經綁定了另一個 LINE",
+    "otherMethods": "其他登入方式（訪客、Email）"
   },
   "nav": {
     "lobby": "大廳",

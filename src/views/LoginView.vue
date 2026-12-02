@@ -35,8 +35,8 @@
         <div v-if="handoffMessage" class="text-rose-400 text-xs">{{ handoffMessage }}</div>
       </div>
 
-      <!-- Divider (only if LINE is available) -->
-      <div v-if="liffAvailable" class="relative py-2">
+      <!-- Divider (only between LINE and passkeys) -->
+      <div v-if="liffAvailable && passkeyReady" class="relative py-2">
         <span class="bg-[var(--bg-primary)] px-2 text-gray-500 text-xs">
           {{ $t('common.or') }}
         </span>
@@ -88,12 +88,20 @@
         <div v-if="passkeyError" class="text-rose-400 text-xs">{{ passkeyError }}</div>
       </div>
 
-      <div v-if="passkeyReady" class="relative py-2">
-        <span class="bg-[var(--bg-primary)] px-2 text-gray-500 text-xs">
-          {{ $t('common.or') }}
-        </span>
-      </div>
+      <!-- Guest and email/password, folded under one line -->
+      <button
+        v-if="hasMainMethods"
+        type="button"
+        class="w-full flex items-center justify-center gap-1 py-2 text-xs text-gray-400 hover:text-gray-300"
+        :aria-expanded="othersOpen"
+        data-testid="other-methods"
+        @click="othersOpen = !othersOpen"
+      >
+        {{ $t('auth.otherMethods') }}
+        <i class="fas text-[10px]" :class="othersOpen ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+      </button>
 
+      <template v-if="othersOpen || !hasMainMethods">
       <!-- Guest Login -->
       <div class="bg-slate-800 p-5 rounded-2xl border border-slate-700 space-y-3">
         <BaseInput
@@ -111,12 +119,6 @@
         >
           {{ $t('auth.guestLogin') }}
         </BaseButton>
-      </div>
-
-      <div class="relative py-2">
-        <span class="bg-[var(--bg-primary)] px-2 text-gray-500 text-xs">
-          {{ $t('common.or') }}
-        </span>
       </div>
 
       <!-- Email/Password Login -->
@@ -155,6 +157,7 @@
           {{ isRegister ? $t('auth.backToLogin') : $t('auth.registerAccount') }}
         </div>
       </div>
+      </template>
 
       <div v-if="error" class="text-rose-400 text-xs">{{ error }}</div>
     </div>
@@ -238,6 +241,10 @@ const handleLineLogin = async () => {
 // Passkeys: not inside the LINE app (its browser can't, and LINE signs in there)
 const passkeyReady = computed(() => passkeySupported({ inLineClient: isInLineClient.value }));
 const passkeyBusy = ref('');
+// LINE and passkeys up front; guest and email/password open from one line
+// (always shown when neither of those is available here).
+const hasMainMethods = computed(() => liffAvailable.value || passkeyReady.value);
+const othersOpen = ref(false);
 const passkeyError = ref('');
 const passkeySignUpOpen = ref(false);
 const passkeyName = ref('');

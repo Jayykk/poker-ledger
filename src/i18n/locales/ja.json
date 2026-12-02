@@ -63,7 +63,7 @@
     "guestName": "ゲスト名（任意）",
     "defaultGuestName": "ゲスト",
     "passkeyLogin": "パスキーでログイン",
-    "passkeySignUpOpen": "初めての方はパスキーでアカウント作成",
+    "passkeySignUpOpen": "初めての方はアカウント作成",
     "passkeySignUpHint": "LINE やメールは不要です。名前を入力して Face ID／指紋でパスキーを作成すると、この端末（またはパスキーが同期される端末）からログインできます。",
     "passkeySignUp": "アカウントを作成",
     "passkeyLoginFailed": "パスキーでのログインに失敗しました。もう一度お試しください",
@@ -96,7 +96,8 @@
     "lineLinkFailed": "LINE を連携できませんでした。もう一度お試しください",
     "lineHasAccount": "この LINE にはすでに専用のアカウントがあります。LINE でログインしてから、プロフィールでパスキーを追加してください",
     "lineInUse": "この LINE はすでに別のアカウントに連携されています",
-    "lineAlreadyLinked": "このアカウントには別の LINE が連携されています"
+    "lineAlreadyLinked": "このアカウントには別の LINE が連携されています",
+    "otherMethods": "その他のログイン方法（ゲスト・メール）"
   },
   "nav": {
     "lobby": "ロビー",

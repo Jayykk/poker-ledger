@@ -64,6 +64,28 @@ export async function fetchLineProfile(accessToken, { env = process.env, fetchIm
 }
 
 /**
+ * Which account a LINE account opens, decided once in `lineLinks`: the
+ * account it was bound to from a profile page, or — claimed here on its first
+ * login — its own `line_` account. A first LINE login and a binding both
+ * decide through this doc in a transaction, so they can't race into opening
+ * different accounts (a binding then sees the claim and is refused).
+ * @param {object} db Firestore
+ * @param {string} lineUserId LINE userId
+ * @return {Promise<string>} Firebase uid
+ */
+async function claimLineAccount(db, lineUserId) {
+  const linkRef = db.collection(LINE_LINKS).doc(lineUserId);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(linkRef);
+    const bound = snap.exists ? snap.data()?.uid : null;
+    if (bound) return bound;
+    const own = lineUidOf(lineUserId);
+    tx.set(linkRef, { uid: own, createdAt: FieldValue.serverTimestamp() });
+    return own;
+  });
+}
+
+/**
  * Verify a LINE access token by calling the LINE Profile API,
  * then create or update the Firebase user and return a custom token.
  *
@@ -78,16 +100,14 @@ export async function lineLogin(accessToken, {
   const { userId, displayName, pictureUrl } = profile;
 
   // Bound to another account: open that one. Its own name and photo stay;
-  // LINE only fills a photo it doesn't have yet.
-  const linkSnap = await db.collection(LINE_LINKS).doc(userId).get();
-  if (linkSnap.exists && linkSnap.data()?.uid) {
-    const uid = linkSnap.data().uid;
+  // LINE only fills what it doesn't have yet.
+  const uid = await claimLineAccount(db, userId);
+  const firebaseUid = lineUidOf(userId);
+  if (uid !== firebaseUid) {
     await fillMissingProfile({ db, auth, uid, profile });
     const customToken = await auth.createCustomToken(uid);
     return { customToken, profile };
   }
-
-  const firebaseUid = lineUidOf(userId);
 
   try {
     await auth.updateUser(firebaseUid, {
@@ -183,6 +203,7 @@ export async function linkLineAccount({ uid, accessToken }, {
   }
 
   // A LINE account that already has its own account here can't be bound.
+  // (Accounts from before lineLinks existed have no claim in it yet.)
   try {
     await auth.getUser(lineUidOf(profile.userId));
     throw new HttpsError('already-exists', 'LINE_HAS_ACCOUNT');
@@ -196,6 +217,9 @@ export async function linkLineAccount({ uid, accessToken }, {
   await db.runTransaction(async (tx) => {
     const [linkSnap, userSnap] = await Promise.all([tx.get(linkRef), tx.get(userRef)]);
     const boundTo = linkSnap.exists ? linkSnap.data()?.uid : null;
+    if (boundTo === lineUidOf(profile.userId)) {
+      throw new HttpsError('already-exists', 'LINE_HAS_ACCOUNT');
+    }
     if (boundTo && boundTo !== uid) throw new HttpsError('already-exists', 'LINE_IN_USE');
     const current = userSnap.exists ? userSnap.data()?.lineUserId : null;
     if (current && current !== profile.userId) {

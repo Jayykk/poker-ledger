@@ -63,7 +63,7 @@
     "guestName": "Guest name (optional)",
     "defaultGuestName": "Guest",
     "passkeyLogin": "Sign in with a passkey",
-    "passkeySignUpOpen": "New here? Create an account with a passkey",
+    "passkeySignUpOpen": "First time? Create an account",
     "passkeySignUpHint": "No LINE or email needed: enter a name, then create a passkey with Face ID or your fingerprint. Sign in with it on this device, or any device your passkeys sync to.",
     "passkeySignUp": "Create account",
     "passkeyLoginFailed": "Passkey sign-in failed. Please try again.",
@@ -96,7 +96,8 @@
     "lineLinkFailed": "Could not bind LINE. Please try again.",
     "lineHasAccount": "This LINE account already has its own account here. Sign in with LINE instead, then add a passkey under Profile.",
     "lineInUse": "This LINE account is already bound to another account.",
-    "lineAlreadyLinked": "This account is already bound to a different LINE account."
+    "lineAlreadyLinked": "This account is already bound to a different LINE account.",
+    "otherMethods": "Other ways to sign in (guest, email)"
   },
   "nav": {
     "lobby": "Lobby",

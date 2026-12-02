@@ -58,6 +58,8 @@ describe('lineLogin', () => {
     expect(result.customToken).toBe('token:line_U1');
     expect(auth.createUser).toHaveBeenCalledWith(expect.objectContaining({ uid: 'line_U1' }));
     expect(db.store.get('users/line_U1')).toMatchObject({ lineUserId: 'U1', authProvider: 'line' });
+    // The first login claims LINE for its own account, so a binding can't take it.
+    expect(db.store.get('lineLinks/U1')).toMatchObject({ uid: 'line_U1' });
   });
 
   it('opens the bound account and keeps its own name and photo', async () => {
@@ -99,6 +101,14 @@ describe('linkLineAccount', () => {
     await expect(linkLineAccount({ uid: 'me', accessToken: 'AT' }, { db, auth, fetchProfile }))
       .rejects.toThrow(/LINE_HAS_ACCOUNT/);
     expect(db.store.has('lineLinks/U1')).toBe(false);
+  });
+
+  it('refuses a LINE account whose first login claimed it before its account exists', async () => {
+    // lineLogin claimed lineLinks but hasn't created line_U1 in Auth yet.
+    const db = fakeDb({ 'lineLinks/U1': { uid: 'line_U1' } });
+    await expect(linkLineAccount({ uid: 'me', accessToken: 'AT' }, { db, auth: fakeAuth({ me: {} }), fetchProfile }))
+      .rejects.toThrow(/LINE_HAS_ACCOUNT/);
+    expect(db.store.get('lineLinks/U1').uid).toBe('line_U1');
   });
 
   it('refuses a LINE account bound elsewhere, or a second LINE', async () => {

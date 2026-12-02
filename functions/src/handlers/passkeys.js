@@ -347,22 +347,25 @@ export async function listPasskeys({ uid }, { db }) {
 export async function deletePasskey({ uid, id }, { db, auth }) {
   if (!isValidId(id)) throw new HttpsError('invalid-argument', 'PASSKEY_ID_INVALID');
   const keyRef = db.collection(PASSKEYS).doc(id);
-  const [keySnap, owned, authUser, userSnap] = await Promise.all([
-    keyRef.get(),
-    db.collection(PASSKEYS).where('uid', '==', uid).get(),
-    auth.getUser(uid),
-    db.collection('users').doc(uid).get(),
-  ]);
-  if (!keySnap.exists || keySnap.data().uid !== uid) {
-    throw new HttpsError('not-found', 'PASSKEY_UNKNOWN');
-  }
-  const userDoc = userSnap.exists ? userSnap.data() : undefined;
-  if (owned.size <= 1 && !hasOtherSignIn(authUser, userDoc)) {
-    throw new HttpsError('failed-precondition', 'PASSKEY_LAST_SIGN_IN');
-  }
-  await keyRef.delete();
-  if (owned.size <= 1) {
-    await db.collection('users').doc(uid).set({ hasPasskey: false }, { merge: true });
-  }
+  const userRef = db.collection('users').doc(uid);
+  const authUser = await auth.getUser(uid);
+  // The count and the delete in one transaction: two deletes at once can't
+  // both see a second passkey and leave the account with none.
+  await db.runTransaction(async (tx) => {
+    const [keySnap, owned, userSnap] = await Promise.all([
+      tx.get(keyRef),
+      tx.get(db.collection(PASSKEYS).where('uid', '==', uid)),
+      tx.get(userRef),
+    ]);
+    if (!keySnap.exists || keySnap.data().uid !== uid) {
+      throw new HttpsError('not-found', 'PASSKEY_UNKNOWN');
+    }
+    const userDoc = userSnap.exists ? userSnap.data() : undefined;
+    if (owned.size <= 1 && !hasOtherSignIn(authUser, userDoc)) {
+      throw new HttpsError('failed-precondition', 'PASSKEY_LAST_SIGN_IN');
+    }
+    tx.delete(keyRef);
+    if (owned.size <= 1) tx.set(userRef, { hasPasskey: false }, { merge: true });
+  });
   return { ok: true };
 }
