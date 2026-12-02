@@ -16,7 +16,7 @@
 import {
   deleteDoc, doc, serverTimestamp, setDoc, updateDoc,
 } from 'firebase/firestore';
-import { app, db } from '../firebase-init.js';
+import { app, auth, db } from '../firebase-init.js';
 import { i18n } from '../i18n/index.js';
 import { STORAGE_KEYS } from './constants.js';
 
@@ -103,6 +103,14 @@ async function currentToken() {
 // another account): a refresh that started before must not bring it back.
 let generation = 0;
 
+// Still worth writing: the same account is signed in and it wasn't turned off
+// since. Another tab's logout bumps only that tab's counter, but it signs this
+// tab out too and clears the shared device record (localStorage).
+function stillCurrent(uid, started, needsDevice) {
+  if (started !== generation || auth.currentUser?.uid !== uid) return false;
+  return !needsDevice || readPushDevice()?.uid === uid;
+}
+
 // No await before the setDoc: a check made just before it still holds when
 // the write is queued (a later delete is queued after it, so it wins)
 function writeToken(uid, id, token) {
@@ -163,9 +171,9 @@ export async function enablePush(uid) {
     if (!token) return { ok: false, reason: 'unsupported' };
     const id = await tokenId(token);
     // logged out (or turned off) while waiting: stay off
-    if (started !== generation) return { ok: false, reason: 'failed' };
+    if (!stillCurrent(uid, started, false)) return { ok: false, reason: 'failed' };
     await writeToken(uid, id, token);
-    if (started !== generation) {
+    if (!stillCurrent(uid, started, false)) {
       await undoWrite(uid, id);
       return { ok: false, reason: 'failed' };
     }
@@ -315,9 +323,9 @@ export async function refreshPushDevice(uid) {
     const id = await tokenId(token);
     // turned off or logged out meanwhile (getToken may even have made a new
     // token after the old one was deleted): leave it off
-    if (started !== generation) return;
+    if (!stillCurrent(uid, started, true)) return;
     await writeToken(uid, id, token);
-    if (started !== generation) {
+    if (!stillCurrent(uid, started, true)) {
       await undoWrite(uid, id);
       return;
     }

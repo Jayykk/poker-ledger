@@ -10,7 +10,8 @@ const fake = vi.hoisted(() => ({
   getToken: vi.fn(),
   deleteToken: vi.fn(async () => {}),
 }));
-vi.mock('../src/firebase-init.js', () => ({ app: {}, db: {} }));
+const fakeAuth = vi.hoisted(() => ({ currentUser: { uid: 'me' } }));
+vi.mock('../src/firebase-init.js', () => ({ app: {}, auth: fakeAuth, db: {} }));
 vi.mock('../src/i18n/index.js', () => ({ i18n: { global: { locale: { value: 'zh-TW' } } } }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db, ...path) => path.join('/'),
@@ -47,7 +48,15 @@ beforeEach(() => {
   fake.getToken.mockReset();
   fake.deleteToken.mockClear();
   fake.setDoc.mockImplementation(async () => {});
+  fakeAuth.currentUser = { uid: 'me' };
 });
+
+// Another tab logged out: it cleared the shared device record, and Firebase
+// Auth signed this tab out too (this tab's counter never moved)
+const otherTabLogsOut = () => {
+  localStorage.removeItem(STORAGE_KEYS.PUSH_DEVICE);
+  fakeAuth.currentUser = null;
+};
 
 const pendingWrite = () => {
   const gate = {};
@@ -93,6 +102,32 @@ describe('refresh on app start', () => {
     const deleted = fake.deleteDoc.mock.calls.map((c) => c[0]);
     expect(deleted).toContain('users/me/pushTokens/old-id');
     expect(deleted).toContain(newDoc);
+    expect(readPushDevice()).toBeNull();
+  });
+});
+
+describe('another tab logs out meanwhile', () => {
+  it('the refresh writes nothing', async () => {
+    device('me', 'd1');
+    let release;
+    fake.getToken.mockImplementation(() => new Promise((r) => { release = r; }));
+    const refresh = refreshPushDevice('me');
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    otherTabLogsOut();
+    release('tok-1');
+    await refresh;
+    expect(fake.setDoc).not.toHaveBeenCalled();
+  });
+
+  it('turning on, mid-write: undone (the token unregistered)', async () => {
+    fake.getToken.mockResolvedValue('tok-1');
+    const gate = pendingWrite();
+    const enabling = enablePush('me');
+    await vi.waitFor(() => expect(gate.release).toBeTypeOf('function'));
+    otherTabLogsOut();
+    gate.release();
+    expect(await enabling).toEqual({ ok: false, reason: 'failed' });
+    expect(fake.deleteToken).toHaveBeenCalled();
     expect(readPushDevice()).toBeNull();
   });
 });

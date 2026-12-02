@@ -9,7 +9,7 @@ const fake = vi.hoisted(() => ({
   deleteToken: vi.fn(),
   updateDoc: vi.fn(),
 }));
-vi.mock('../src/firebase-init.js', () => ({ app: {}, db: {} }));
+vi.mock('../src/firebase-init.js', () => ({ app: {}, auth: { currentUser: null }, db: {} }));
 vi.mock('../src/i18n/index.js', () => ({ i18n: { global: { locale: { value: 'zh-TW' } } } }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db, ...path) => path.join('/'),
