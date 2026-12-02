@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import {
-  drawHolders, drawStageOpened, envelopesLeft, knockoutEvents, newlyTagged, openedTables, tableRecipients,
+  drawHolders, drawStageOpened, editorOf, envelopesLeft, knockoutEvents, newlyTagged, openedTables, tableRecipients,
 } from '../../functions/src/utils/pushEvents.js';
 import {
   drawOpenMessage, expenseMessage, knockoutMessage, money, pushLocale, tableOpenMessage,
@@ -205,5 +207,23 @@ describe('push copy', () => {
         }
       }
     }
+  });
+});
+
+describe('who made the change (Firestore triggers never say)', () => {
+  it('read from updatedBy, which the app writes', () => {
+    expect(editorOf({ updatedBy: 'amy' })).toBe('amy');
+    expect(editorOf({ updatedBy: '' })).toBeNull();
+    expect(editorOf({ updatedBy: 7 })).toBeNull();
+    expect(editorOf(null)).toBeNull();
+  });
+
+  it('the app writes it where a push skips the editor: opening a table, saving an expense', () => {
+    const read = (f) => readFileSync(resolve(__dirname, '../../src/composables', f), 'utf-8');
+    expect(read('useSessions.js')).toContain('updatedBy: authStore.user?.uid || null,');
+    expect(read('useEventExpenses.js').split('updatedBy: uid,')).toHaveLength(3);
+    const index = readFileSync(resolve(__dirname, '../../functions/src/index.js'), 'utf-8');
+    expect(index.split('actorUid: editorOf(data(event.data?.after)),')).toHaveLength(3);
+    expect(index).not.toContain('app_user');
   });
 });

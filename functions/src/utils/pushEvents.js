@@ -54,6 +54,19 @@ export function tableRecipients(session, period, actorUid) {
   return [...new Set(period?.rosterUids || [])].filter((uid) => uid && joined.has(uid) && uid !== actorUid);
 }
 
+/**
+ * Who made a change. Firestore triggers never name the signed-in user (their
+ * auth types are service_account / api_key / system / unauthenticated /
+ * unknown), so the app writes updatedBy on the changes that push. Unverified,
+ * but a false one can only keep one person from a push.
+ *
+ * @param {?object} doc The document after the change.
+ * @return {?string} uid.
+ */
+export function editorOf(doc) {
+  return (typeof doc?.updatedBy === 'string' && doc.updatedBy) || null;
+}
+
 // ── 代墊 ────────────────────────────────────────────────────────────
 
 /**

@@ -6,9 +6,7 @@
 import { initializeApp } from 'firebase-admin/app';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { onCall, HttpsError, onRequest } from 'firebase-functions/v2/https';
-import {
-  onDocumentUpdated, onDocumentUpdatedWithAuthContext, onDocumentWritten, onDocumentWrittenWithAuthContext,
-} from 'firebase-functions/v2/firestore';
+import { onDocumentUpdated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { FUNCTIONS_REGION } from './utils/config.js';
 import { FIRESTORE_DATABASE_ID } from './utils/db.js';
 import { lineLogin as lineLoginHandler } from './handlers/lineAuth.js';
@@ -39,6 +37,7 @@ import { refreshGameHandEvents } from './handlers/gameHandEvents.js';
 import {
   notifyDrawOpen, notifyExpenseTagged, notifyKnockouts, notifyTablesOpened,
 } from './handlers/push.js';
+import { editorOf } from './utils/pushEvents.js';
 
 // Initialize Firebase Admin
 initializeApp();
@@ -295,14 +294,14 @@ export const onCompletedGameProjectionUpdate = onDocumentUpdated({ document: 'ga
 const data = (snap) => (snap?.exists ? snap.data() : null);
 
 // 活動轉房間: a period of an event got its table → its players
-export const onSessionPush = onDocumentUpdatedWithAuthContext({ document: 'sessions/{sessionId}', database: FIRESTORE_DATABASE_ID }, async (event) => {
+export const onSessionPush = onDocumentUpdated({ document: 'sessions/{sessionId}', database: FIRESTORE_DATABASE_ID }, async (event) => {
   const { sessionId } = event.params;
   try {
     const result = await notifyTablesOpened(getFirestore(), {
       sessionId,
       before: data(event.data?.before),
       after: data(event.data?.after),
-      actorUid: event.authType === 'app_user' ? event.authId : null,
+      actorUid: editorOf(data(event.data?.after)),
     }, { eventId: event.id });
     if (result.sent || result.failed) console.log('onSessionPush', sessionId, result);
   } catch (error) {
@@ -311,7 +310,7 @@ export const onSessionPush = onDocumentUpdatedWithAuthContext({ document: 'sessi
 });
 
 // 代墊: an expense tags new people → them
-export const onExpensePush = onDocumentWrittenWithAuthContext({ document: 'sessions/{sessionId}/expenses/{expenseId}', database: FIRESTORE_DATABASE_ID }, async (event) => {
+export const onExpensePush = onDocumentWritten({ document: 'sessions/{sessionId}/expenses/{expenseId}', database: FIRESTORE_DATABASE_ID }, async (event) => {
   const { sessionId, expenseId } = event.params;
   try {
     const result = await notifyExpenseTagged(getFirestore(), {
@@ -319,7 +318,7 @@ export const onExpensePush = onDocumentWrittenWithAuthContext({ document: 'sessi
       expenseId,
       before: data(event.data?.before),
       after: data(event.data?.after),
-      actorUid: event.authType === 'app_user' ? event.authId : null,
+      actorUid: editorOf(data(event.data?.after)),
     }, { eventId: event.id });
     if (result.sent || result.failed) console.log('onExpensePush', sessionId, expenseId, result);
   } catch (error) {

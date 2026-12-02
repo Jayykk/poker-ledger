@@ -79,6 +79,9 @@ export function useEventExpenses() {
     if (draft.id) {
       await updateDoc(doc(db, 'sessions', sessionId, 'expenses', draft.id), {
         ...data,
+        // who saved it: the 代墊 push skips them (Firestore triggers don't
+        // say which user made a change)
+        updatedBy: uid,
         updatedAt: serverTimestamp(),
       });
       return draft.id;
@@ -86,6 +89,7 @@ export function useEventExpenses() {
     const ref_ = await addDoc(expensesCol(sessionId), {
       ...data,
       createdBy: uid,
+      updatedBy: uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
