@@ -39,8 +39,8 @@ export function useNotification() {
 
     if (permission === 'granted') {
       new Notification(title, {
-        icon: '/poker-ledger/icon.svg',
-        badge: '/poker-ledger/icon.svg',
+        icon: '/poker-ledger/icon-192.png',
+        badge: '/poker-ledger/badge-96.png',
         ...options
       });
       return true;
