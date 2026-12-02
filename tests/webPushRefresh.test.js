@@ -57,6 +57,12 @@ const otherTabLogsOut = () => {
   localStorage.removeItem(STORAGE_KEYS.PUSH_DEVICE);
   fakeAuth.currentUser = null;
 };
+// …the first half of it: push turned off there (logout signs out after), so
+// this tab still looks signed in; only the shared marker moved
+const otherTabTurnsOff = () => {
+  localStorage.removeItem(STORAGE_KEYS.PUSH_DEVICE);
+  localStorage.setItem(STORAGE_KEYS.PUSH_OFF, 'other-tab');
+};
 
 const pendingWrite = () => {
   const gate = {};
@@ -107,6 +113,30 @@ describe('refresh on app start', () => {
 });
 
 describe('another tab logs out meanwhile', () => {
+  it('turning on, before that tab has signed out: nothing written', async () => {
+    let release;
+    fake.getToken.mockImplementation(() => new Promise((r) => { release = r; }));
+    const enabling = enablePush('me');
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    otherTabTurnsOff();
+    release('tok-1');
+    expect(await enabling).toEqual({ ok: false, reason: 'failed' });
+    expect(fake.setDoc).not.toHaveBeenCalled();
+    expect(readPushDevice()).toBeNull();
+  });
+
+  it('turning on, mid-write, before that tab has signed out: undone', async () => {
+    fake.getToken.mockResolvedValue('tok-1');
+    const gate = pendingWrite();
+    const enabling = enablePush('me');
+    await vi.waitFor(() => expect(gate.release).toBeTypeOf('function'));
+    otherTabTurnsOff();
+    gate.release();
+    expect(await enabling).toEqual({ ok: false, reason: 'failed' });
+    expect(fake.deleteToken).toHaveBeenCalled();
+    expect(readPushDevice()).toBeNull();
+  });
+
   it('the refresh writes nothing', async () => {
     device('me', 'd1');
     let release;

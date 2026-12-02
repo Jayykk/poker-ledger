@@ -100,14 +100,32 @@ async function currentToken() {
 }
 
 // Bumped whenever this device's registration is turned off (toggle, logout,
-// another account): a refresh that started before must not bring it back.
-let generation = 0;
+// another account), in every tab at once (localStorage; a tab-local counter
+// too, in case storage is blocked): a write that started before must not
+// bring it back.
+let tabTurnsOff = 0;
+function generation() {
+  let shared = '';
+  try {
+    shared = localStorage.getItem(STORAGE_KEYS.PUSH_OFF) || '';
+  } catch {
+    // storage blocked: this tab's counter only
+  }
+  return `${tabTurnsOff}:${shared}`;
+}
+function bumpGeneration() {
+  tabTurnsOff += 1;
+  try {
+    localStorage.setItem(STORAGE_KEYS.PUSH_OFF, `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  } catch {
+    // storage blocked: this tab's counter only
+  }
+}
 
-// Still worth writing: the same account is signed in and it wasn't turned off
-// since. Another tab's logout bumps only that tab's counter, but it signs this
-// tab out too and clears the shared device record (localStorage).
+// Still worth writing: not turned off since (in any tab) and the same account
+// is still signed in.
 function stillCurrent(uid, started, needsDevice) {
-  if (started !== generation || auth.currentUser?.uid !== uid) return false;
+  if (started !== generation() || auth.currentUser?.uid !== uid) return false;
   return !needsDevice || readPushDevice()?.uid === uid;
 }
 
@@ -161,7 +179,7 @@ export async function updatePushLocale(uid, locale) {
  */
 export async function enablePush(uid) {
   if (!uid) return { ok: false, reason: 'failed' };
-  const started = generation;
+  const started = generation();
   const support = pushSupport();
   if (support !== 'ok') return { ok: false, reason: support };
   try {
@@ -253,7 +271,7 @@ async function unregisterToken() {
  * @return {Promise<void>}
  */
 export async function disablePush(uid) {
-  generation += 1;
+  bumpGeneration();
   const device = readPushDevice();
   writePushDevice(null);
   if (!device) return;
@@ -307,10 +325,10 @@ export async function retryPushCleanup(uid) {
  */
 export async function refreshPushDevice(uid) {
   if (!uid) return;
-  const started = generation;
+  const started = generation();
   await retryPushCleanup(uid);
   const device = readPushDevice();
-  if (!device || started !== generation) return;
+  if (!device || started !== generation()) return;
   if (device.uid !== uid) {
     // another account on this device now, and the old one never turned it off
     await disablePush(uid);

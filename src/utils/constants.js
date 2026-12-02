@@ -85,6 +85,8 @@ export const STORAGE_KEYS = {
   PUSH_DEVICE: 'poker_push_device',
   // 推播通知 cleanups that failed (offline logout), retried on app start
   PUSH_CLEANUP: 'poker_push_cleanup',
+  // 推播通知 turned off on this device (any tab): cancels writes in flight
+  PUSH_OFF: 'poker_push_off',
   LINE_NOTIFY_ENABLED: 'line_notify_enabled',
   PENDING_INVITE: 'pending_invite',
   HIDE_CAREER_PROFIT: 'poker_hide_career_profit',
