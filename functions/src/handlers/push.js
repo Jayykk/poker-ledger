@@ -12,6 +12,7 @@
 // Every notify* function returns what it sent and never throws on a send
 // failure (a push is a nicety: a trigger must not retry over it).
 
+import { Timestamp } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import {
   pushLocale, drawOpenMessage, expenseMessage, knockoutMessage, tableOpenMessage,
@@ -28,6 +29,32 @@ const DEAD_TOKEN = new Set([
 const HOUR = 3600;
 // FCM sendEach takes up to 500 messages per call
 const BATCH = 500;
+// pushEvents/{eventId}: which trigger deliveries already pushed (a TTL policy
+// on expireAt may clear them; a week is far past any redelivery)
+const PUSH_EVENTS = 'pushEvents';
+const EVENT_KEEP_MS = 7 * 24 * HOUR * 1000;
+const ALREADY_EXISTS = 6;
+
+/**
+ * Firestore triggers are delivered at least once: claim this delivery's
+ * event id, so a redelivery of the same change pushes nothing.
+ *
+ * @param {FirebaseFirestore.Firestore} db Firestore.
+ * @param {string} eventId The trigger's event.id.
+ * @return {Promise<boolean>} true the first time.
+ */
+async function firstDelivery(db, eventId) {
+  try {
+    await db.collection(PUSH_EVENTS).doc(String(eventId)).create({
+      at: Timestamp.now(),
+      expireAt: Timestamp.fromMillis(Date.now() + EVENT_KEEP_MS),
+    });
+    return true;
+  } catch (error) {
+    if (error?.code === ALREADY_EXISTS || error?.code === 'already-exists') return false;
+    throw error;
+  }
+}
 
 /**
  * Send pushes to users' devices, each in the device's own language.
@@ -35,10 +62,11 @@ const BATCH = 500;
  * @param {FirebaseFirestore.Firestore} db Firestore.
  * @param {Array<object>} items One per person: { uid, build, url, tag, ttl };
  *   build(locale) returns { title, body } in the device's language.
- * @param {object} [deps] { messaging }: FCM (tests pass a fake).
+ * @param {object} [deps] { messaging, eventId }: FCM (tests pass a fake);
+ *   the trigger's event.id, so a redelivery sends nothing twice.
  * @return {Promise<{sent: number, failed: number, removed: number}>}
  */
-export async function sendPush(db, items, { messaging } = {}) {
+export async function sendPush(db, items, { messaging, eventId } = {}) {
   const result = { sent: 0, failed: 0, removed: 0 };
   const list = (items || []).filter((it) => it && it.uid);
   if (!list.length) return result;
@@ -70,6 +98,7 @@ export async function sendPush(db, items, { messaging } = {}) {
     }
   }
   if (!out.length) return result;
+  if (eventId && !(await firstDelivery(db, eventId))) return { ...result, duplicate: true };
 
   const fcm = messaging || getMessaging();
   for (let i = 0; i < out.length; i += BATCH) {

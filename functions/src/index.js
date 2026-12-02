@@ -290,7 +290,8 @@ export const onCompletedGameProjectionUpdate = onDocumentUpdated({ document: 'ga
 
 // ── 推播 (handlers/push.js) ─────────────────────────────────────────
 // Each push trigger logs and swallows its errors: a push is a nicety, and a
-// thrown error would retry the trigger (and could push twice).
+// thrown error would retry the trigger (and could push twice). A redelivered
+// event (at-least-once) is caught by its event.id (sendPush).
 const data = (snap) => (snap?.exists ? snap.data() : null);
 
 // 活動轉房間: a period of an event got its table → its players
@@ -302,7 +303,7 @@ export const onSessionPush = onDocumentUpdatedWithAuthContext({ document: 'sessi
       before: data(event.data?.before),
       after: data(event.data?.after),
       actorUid: event.authType === 'app_user' ? event.authId : null,
-    });
+    }, { eventId: event.id });
     if (result.sent || result.failed) console.log('onSessionPush', sessionId, result);
   } catch (error) {
     console.error('onSessionPush failed:', sessionId, error);
@@ -319,7 +320,7 @@ export const onExpensePush = onDocumentWrittenWithAuthContext({ document: 'sessi
       before: data(event.data?.before),
       after: data(event.data?.after),
       actorUid: event.authType === 'app_user' ? event.authId : null,
-    });
+    }, { eventId: event.id });
     if (result.sent || result.failed) console.log('onExpensePush', sessionId, expenseId, result);
   } catch (error) {
     console.error('onExpensePush failed:', sessionId, expenseId, error);
@@ -332,7 +333,7 @@ export const onGameKnockoutPush = onDocumentUpdated({ document: 'games/{gameId}'
   const after = data(event.data?.after);
   if (after?.type !== 'tournament' || !after?.bounty) return;
   try {
-    const result = await notifyKnockouts(getFirestore(), { gameId, before: data(event.data?.before), after });
+    const result = await notifyKnockouts(getFirestore(), { gameId, before: data(event.data?.before), after }, { eventId: event.id });
     if (result.sent || result.failed) console.log('onGameKnockoutPush', gameId, result);
   } catch (error) {
     console.error('onGameKnockoutPush failed:', gameId, error);
@@ -346,7 +347,7 @@ export const onDrawStagePush = onDocumentUpdated({ document: 'tournamentSessions
     const result = await notifyDrawOpen(getFirestore(), {
       before: data(event.data?.before),
       after: data(event.data?.after),
-    });
+    }, { eventId: event.id });
     if (result.sent || result.failed) console.log('onDrawStagePush', sessionId, result);
   } catch (error) {
     console.error('onDrawStagePush failed:', sessionId, error);

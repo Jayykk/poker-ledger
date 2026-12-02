@@ -21,6 +21,11 @@ function fakeDb(initial = {}) {
     doc: (id) => ({
       ...ref(`${path}/${id}`),
       get: async () => snap(`${path}/${id}`),
+      create: async (value) => {
+        const at = `${path}/${id}`;
+        if (docs.has(at)) throw Object.assign(new Error('exists'), { code: 6 });
+        docs.set(at, value);
+      },
       collection: (name) => collection(`${path}/${id}/${name}`),
     }),
     get: async () => ({
@@ -73,6 +78,27 @@ describe('sendPush', () => {
     });
     // no notification block: the service worker shows it
     expect(messaging.sent[0].notification).toBeUndefined();
+  });
+
+  it('a redelivered trigger event (same event id) sends nothing twice', async () => {
+    const db = fakeDb(tokens);
+    const messaging = fakeMessaging();
+    const build = () => ({ title: 'T', body: 'B' });
+    const first = await sendPush(db, [{ uid: 'bob', build }], { messaging, eventId: 'ev-1' });
+    expect(first).toEqual({ sent: 1, failed: 0, removed: 0 });
+    expect(db.docs.get('pushEvents/ev-1').expireAt).toBeTruthy();
+    const again = await sendPush(db, [{ uid: 'bob', build }], { messaging, eventId: 'ev-1' });
+    expect(again).toMatchObject({ sent: 0, duplicate: true });
+    expect(messaging.sent).toHaveLength(1);
+    // another event is pushed as usual
+    await sendPush(db, [{ uid: 'bob', build }], { messaging, eventId: 'ev-2' });
+    expect(messaging.sent).toHaveLength(2);
+  });
+
+  it('nothing to send: no event claimed', async () => {
+    const db = fakeDb(tokens);
+    await sendPush(db, [{ uid: 'nobody', build: () => ({}) }], { messaging: fakeMessaging(), eventId: 'ev-3' });
+    expect(db.docs.has('pushEvents/ev-3')).toBe(false);
   });
 
   it('a token FCM no longer knows is deleted; other failures keep it', async () => {
