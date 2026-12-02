@@ -27,14 +27,16 @@ vi.mock('firebase/messaging', () => ({
 }));
 
 vi.stubEnv('VITE_FIREBASE_VAPID_KEY', 'test-vapid');
-vi.stubGlobal('Notification', { permission: 'granted' });
+vi.stubGlobal('Notification', { permission: 'granted', requestPermission: async () => 'granted' });
 vi.stubGlobal('PushManager', function PushManager() {});
 Object.defineProperty(navigator, 'serviceWorker', {
   configurable: true,
   value: { getRegistration: async () => ({}), register: async () => ({}) },
 });
 
-const { disablePush, refreshPushDevice, readPushDevice } = await import('../src/utils/webPush.js');
+const {
+  disablePush, enablePush, refreshPushDevice, readPushDevice,
+} = await import('../src/utils/webPush.js');
 
 const device = (uid, id) => localStorage.setItem(STORAGE_KEYS.PUSH_DEVICE, JSON.stringify({ uid, id }));
 
@@ -43,7 +45,15 @@ beforeEach(() => {
   fake.setDoc.mockClear();
   fake.deleteDoc.mockClear();
   fake.getToken.mockReset();
+  fake.deleteToken.mockClear();
+  fake.setDoc.mockImplementation(async () => {});
 });
+
+const pendingWrite = () => {
+  const gate = {};
+  fake.setDoc.mockImplementationOnce(() => new Promise((r) => { gate.release = r; }));
+  return gate;
+};
 
 describe('refresh on app start', () => {
   it('saves the current token for the signed-in account', async () => {
@@ -67,5 +77,56 @@ describe('refresh on app start', () => {
     await refresh;
     expect(fake.setDoc).not.toHaveBeenCalled();
     expect(readPushDevice()).toBeNull();
+  });
+
+  it('a logout while a rotated token is being written: that new doc is undone too', async () => {
+    device('me', 'old-id');
+    fake.getToken.mockResolvedValue('tok-rotated');
+    const gate = pendingWrite();
+    const refresh = refreshPushDevice('me');
+    await vi.waitFor(() => expect(gate.release).toBeTypeOf('function'));
+    const newDoc = fake.setDoc.mock.calls[0][0];
+    expect(newDoc).not.toBe('users/me/pushTokens/old-id');
+    await disablePush('me');
+    gate.release();
+    await refresh;
+    const deleted = fake.deleteDoc.mock.calls.map((c) => c[0]);
+    expect(deleted).toContain('users/me/pushTokens/old-id');
+    expect(deleted).toContain(newDoc);
+    expect(readPushDevice()).toBeNull();
+  });
+});
+
+describe('turning on', () => {
+  it('a logout while the token is being written: undone, stays off', async () => {
+    fake.getToken.mockResolvedValue('tok-1');
+    const gate = pendingWrite();
+    const enabling = enablePush('me');
+    await vi.waitFor(() => expect(gate.release).toBeTypeOf('function'));
+    const written = fake.setDoc.mock.calls[0][0];
+    await disablePush('me');
+    gate.release();
+    expect(await enabling).toEqual({ ok: false, reason: 'failed' });
+    expect(fake.deleteDoc.mock.calls.map((c) => c[0])).toContain(written);
+    expect(fake.deleteToken).toHaveBeenCalled();
+    expect(readPushDevice()).toBeNull();
+  });
+
+  it('a logout while it waits for the token: nothing written', async () => {
+    let release;
+    fake.getToken.mockImplementation(() => new Promise((r) => { release = r; }));
+    const enabling = enablePush('me');
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    await disablePush('me');
+    release('tok-1');
+    expect(await enabling).toEqual({ ok: false, reason: 'failed' });
+    expect(fake.setDoc).not.toHaveBeenCalled();
+    expect(readPushDevice()).toBeNull();
+  });
+
+  it('no logout: recorded for this account', async () => {
+    fake.getToken.mockResolvedValue('tok-1');
+    expect(await enablePush('me')).toEqual({ ok: true });
+    expect(readPushDevice().uid).toBe('me');
   });
 });

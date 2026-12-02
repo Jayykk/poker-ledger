@@ -153,6 +153,7 @@ export async function updatePushLocale(uid, locale) {
  */
 export async function enablePush(uid) {
   if (!uid) return { ok: false, reason: 'failed' };
+  const started = generation;
   const support = pushSupport();
   if (support !== 'ok') return { ok: false, reason: support };
   try {
@@ -160,7 +161,14 @@ export async function enablePush(uid) {
     if (permission !== 'granted') return { ok: false, reason: permission === 'denied' ? 'blocked' : 'dismissed' };
     const token = await currentToken();
     if (!token) return { ok: false, reason: 'unsupported' };
-    const id = await saveToken(uid, token);
+    const id = await tokenId(token);
+    // logged out (or turned off) while waiting: stay off
+    if (started !== generation) return { ok: false, reason: 'failed' };
+    await writeToken(uid, id, token);
+    if (started !== generation) {
+      await undoWrite(uid, id);
+      return { ok: false, reason: 'failed' };
+    }
     const old = readPushDevice();
     if (old && old.uid === uid && old.id !== id) {
       await deleteDoc(doc(db, 'users', uid, PUSH_TOKENS, old.id)).catch(() => {});
@@ -251,6 +259,16 @@ export async function disablePush(uid) {
   if (!removed) writeCleanup([...readCleanup(), { uid: device.uid, id: device.id, unregistered }]);
 }
 
+// Turned off (or logged out) while a write was in flight: the turn-off only
+// knew the doc it had, so undo this one the same way (unless the device was
+// turned back on for this very token since)
+async function undoWrite(uid, id) {
+  const now = readPushDevice();
+  if (now && now.uid === uid && now.id === id) return;
+  const [removed, unregistered] = await Promise.all([removeDeviceDoc(uid, id), unregisterToken()]);
+  if (!removed) writeCleanup([...readCleanup(), { uid, id, unregistered }]);
+}
+
 /**
  * Retry the cleanups that failed (see above). Quiet.
  *
@@ -299,7 +317,11 @@ export async function refreshPushDevice(uid) {
     // token after the old one was deleted): leave it off
     if (started !== generation) return;
     await writeToken(uid, id, token);
-    if (id !== device.id && started === generation) {
+    if (started !== generation) {
+      await undoWrite(uid, id);
+      return;
+    }
+    if (id !== device.id) {
       await deleteDoc(doc(db, 'users', uid, PUSH_TOKENS, device.id)).catch(() => {});
       writePushDevice({ uid, id });
     }
