@@ -83,6 +83,8 @@ export const STORAGE_KEYS = {
   NOTIFICATIONS_ENABLED: 'poker_notifications_enabled',
   // 推播通知 on this device: { uid, id } of users/{uid}/pushTokens/{id} (utils/webPush.js)
   PUSH_DEVICE: 'poker_push_device',
+  // 推播通知 cleanups that failed (offline logout), retried on app start
+  PUSH_CLEANUP: 'poker_push_cleanup',
   LINE_NOTIFY_ENABLED: 'line_notify_enabled',
   PENDING_INVITE: 'pending_invite',
   HIDE_CAREER_PROFIT: 'poker_hide_career_profit',

@@ -139,9 +139,65 @@ export async function enablePush(uid) {
   }
 }
 
+// ── Turning off, and cleaning up when that fails ─────────────────────
+// Offline, a Firestore delete never settles (it waits for the server), so
+// each cleanup step gives up after a while and is retried on a later app
+// start (STORAGE_KEYS.PUSH_CLEANUP = [{ uid, id, unregistered }]):
+//   - the device doc, by its owner (the rules let no one else), next time
+//     they're signed in here
+//   - the FCM token itself (deleteToken, no account needed): once it's gone
+//     FCM rejects it, and the next push to it deletes the doc server-side
+//     (handlers/push.js), so another account's leftover needs only that.
+export const CLEANUP_TIMEOUT_MS = 5000;
+
+const withTimeout = (promise, ms) => Promise.race([
+  promise,
+  new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+]);
+
+function readCleanup() {
+  try {
+    const list = JSON.parse(localStorage.getItem(STORAGE_KEYS.PUSH_CLEANUP) || '[]');
+    return Array.isArray(list) ? list.filter((j) => j && typeof j.uid === 'string' && typeof j.id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCleanup(list) {
+  try {
+    if (list.length) localStorage.setItem(STORAGE_KEYS.PUSH_CLEANUP, JSON.stringify(list));
+    else localStorage.removeItem(STORAGE_KEYS.PUSH_CLEANUP);
+  } catch {
+    // storage blocked: nothing to retry from
+  }
+}
+
+async function removeDeviceDoc(uid, id) {
+  try {
+    await withTimeout(deleteDoc(doc(db, 'users', uid, PUSH_TOKENS, id)), CLEANUP_TIMEOUT_MS);
+    return true;
+  } catch (error) {
+    console.warn('[push] device delete failed', error?.code || error?.message || error);
+    return false;
+  }
+}
+
+async function unregisterToken() {
+  try {
+    const fcm = await messagingApi();
+    if (fcm) await withTimeout(fcm.api.deleteToken(fcm.messaging), CLEANUP_TIMEOUT_MS);
+    return true;
+  } catch (error) {
+    console.warn('[push] token delete failed', error?.code || error?.message || error);
+    return false;
+  }
+}
+
 /**
  * Turn 推播通知 off for this device (also on logout, while still signed in:
- * the rules only let the owner delete the doc).
+ * the rules only let the owner delete the doc). What can't be cleaned up now
+ * is kept to retry (retryPushCleanup).
  *
  * @param {?string} uid Signed-in user.
  * @return {Promise<void>}
@@ -149,33 +205,53 @@ export async function enablePush(uid) {
 export async function disablePush(uid) {
   const device = readPushDevice();
   writePushDevice(null);
-  if (!device || !uid || device.uid !== uid) return;
-  try {
-    await deleteDoc(doc(db, 'users', uid, PUSH_TOKENS, device.id));
-  } catch (error) {
-    console.warn('[push] device delete failed', error?.code || error);
-  }
-  try {
-    const fcm = await messagingApi();
-    if (fcm) await fcm.api.deleteToken(fcm.messaging);
-  } catch {
-    // the doc is gone, which is what stops the pushes
-  }
+  if (!device) return;
+  // A device left on for another account (its logout never ran) can only
+  // be unregistered from here
+  // Side by side: an offline logout waits CLEANUP_TIMEOUT_MS at most
+  const [removed, unregistered] = await Promise.all([
+    !!uid && device.uid === uid ? removeDeviceDoc(uid, device.id) : false,
+    unregisterToken(),
+  ]);
+  if (!removed) writeCleanup([...readCleanup(), { uid: device.uid, id: device.id, unregistered }]);
 }
 
 /**
- * On app start: keep this device's registration current (FCM rotates
- * tokens; the language may have changed). Quiet; never prompts.
+ * Retry the cleanups that failed (see above). Quiet.
+ *
+ * @param {?string} uid Signed-in user.
+ * @return {Promise<void>}
+ */
+export async function retryPushCleanup(uid) {
+  const pending = readCleanup();
+  if (!pending.length) return;
+  const left = [];
+  for (const job of pending) {
+    if (uid && job.uid === uid && await removeDeviceDoc(uid, job.id)) continue;
+    const unregistered = job.unregistered || await unregisterToken();
+    // Another account's doc: unregistering is all this device can do
+    if (unregistered && job.uid !== uid) continue;
+    left.push({ ...job, unregistered });
+  }
+  writeCleanup(left);
+}
+
+/**
+ * On app start: finish any cleanup left over, then keep this device's
+ * registration current (FCM rotates tokens; the language may have changed).
+ * Quiet; never prompts.
  *
  * @param {?string} uid Signed-in user.
  * @return {Promise<void>}
  */
 export async function refreshPushDevice(uid) {
+  if (!uid) return;
+  await retryPushCleanup(uid);
   const device = readPushDevice();
-  if (!device || !uid) return;
+  if (!device) return;
   if (device.uid !== uid) {
-    // another account on this device now: the old one cleaned up on logout
-    writePushDevice(null);
+    // another account on this device now, and the old one never turned it off
+    await disablePush(uid);
     return;
   }
   if (pushSupport() !== 'ok' || Notification.permission !== 'granted') return;
