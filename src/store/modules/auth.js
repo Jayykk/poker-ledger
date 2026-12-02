@@ -247,17 +247,24 @@ export const useAuthStore = defineStore('auth', () => {
    * (LINE_HAS_ACCOUNT, LINE_IN_USE, …) or 'failed'.
    */
   const claimLineLinkHandoff = async ({ state, codeVerifier }) => {
+    let data;
     try {
       const claimFn = httpsCallable(functions, 'claimLineLoginHandoff');
-      const { data } = await claimFn({ state, codeVerifier, mode: 'link' });
-      if (data.status !== 'ok') return data.status;
-      await refreshAfterUpgrade(data.customToken);
-      return 'ok';
+      ({ data } = await claimFn({ state, codeVerifier, mode: 'link' }));
     } catch (err) {
       console.error('LINE link hand-off claim error:', err);
       const code = /LINE_[A-Z_]+/.exec(String(err?.message || ''));
       return code ? code[0] : 'failed';
     }
+    if (data.status !== 'ok') return data.status;
+    // Bound on the server: that stands even if signing in again here fails
+    // (a guest then stays a guest on this device until the next sign-in).
+    try {
+      await refreshAfterUpgrade(data.customToken);
+    } catch (err) {
+      console.warn('Refresh after LINE link failed:', err);
+    }
+    return 'ok';
   };
 
   const callFn = async (name, data) => (await httpsCallable(functions, name)(data)).data;
@@ -295,25 +302,31 @@ export const useAuthStore = defineStore('auth', () => {
    * Add a passkey to the signed-in account (a guest becomes a permanent
    * account). Resolves to the new passkey's list entry; throws on failure.
    */
-  const addPasskey = async (name) => {
+  const registerPasskey = async (name) => {
     const { challengeId, options } = await callFn('passkeyRegisterOptions');
     const response = await startRegistration({ optionsJSON: options });
-    const { passkey, customToken } = await callFn('passkeyRegisterVerify', { challengeId, response, name });
+    return callFn('passkeyRegisterVerify', { challengeId, response, name });
+  };
+
+  const addPasskey = async (name) => {
+    const { passkey, customToken } = await registerPasskey(name);
     await refreshAfterUpgrade(customToken);
     return passkey;
   };
 
   /**
    * New account that signs in with a passkey only: a guest account holding the
-   * name, plus a passkey. If the passkey isn't made, the guest is removed again.
+   * name, plus a passkey. If the passkey isn't made, the guest is removed again;
+   * once the server holds it the account stays (the passkey opens it).
    */
   const signUpWithPasskey = async (name, passkeyName) => {
     await signInAnonymously(auth);
     const created = auth.currentUser;
+    let registered;
     try {
       await updateProfile(created, { displayName: name });
       user.value = auth.currentUser;
-      await addPasskey(passkeyName);
+      registered = await registerPasskey(passkeyName);
     } catch (err) {
       try {
         await deleteUser(created);
@@ -323,6 +336,7 @@ export const useAuthStore = defineStore('auth', () => {
       user.value = auth.currentUser;
       throw err;
     }
+    await refreshAfterUpgrade(registered.customToken);
   };
 
   /** The signed-in account's passkeys ({ id, name, backedUp, createdAt, lastUsedAt }). */

@@ -129,7 +129,7 @@ const userStore = useUserStore();
 const notificationStore = useNotificationStore();
 const loadingStore = useLoadingStore();
 const { confirm } = useConfirm();
-const { isInLineClient, isLoggedIn: liffLoggedIn, initLiff, getAccessToken, fetchProfile } = useLiff();
+const { isInLineClient, isLoggedIn: liffLoggedIn, initLiff, getAccessToken, fetchProfile, logoutLiff } = useLiff();
 
 const loading = ref(true);
 // LIFF debug overlay — dev builds only; in production the logs aren't
@@ -211,11 +211,16 @@ const syncLineProfile = async () => {
 
 /**
  * Bind the LINE account LIFF just signed in to the current account (the user
- * tapped 綁定 LINE on the profile page before the LIFF login redirect).
+ * tapped 綁定 LINE on the profile page before the LIFF login redirect). If it
+ * doesn't bind, that LINE session goes again: left behind, the next start
+ * would switch a guest to the LINE account (step 3 auto-login).
  */
 const finishLineLink = async () => {
   const token = getAccessToken();
-  if (!token) return;
+  if (!token) {
+    logoutLiff();
+    return;
+  }
   dbg('⏳ linkLine...');
   try {
     await withTimeout(authStore.linkLine(token), 15000, 'linkLine');
@@ -223,6 +228,7 @@ const finishLineLink = async () => {
     dbg('✅ LINE linked');
   } catch (err) {
     dbg(`❌ linkLine: ${err.message}`);
+    logoutLiff();
     notificationStore.error(t(authErrorKey(err, 'auth.lineLinkFailed')), 6000);
   }
 };

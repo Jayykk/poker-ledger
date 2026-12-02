@@ -95,16 +95,16 @@ function escapeHtml(value) {
 const PAGES = {
   confirm: {
     icon: '🃏',
-    title: '確認登入 Poker Sync Pro',
-    body: '你剛剛是在主畫面上的 Poker Sync Pro App 按了 LINE 登入嗎？按下確認後，切回那個 App 就會自動完成登入。',
+    title: '確認 LINE 登入 Poker Sync Pro',
+    body: '你剛剛是在主畫面上的 Poker Sync Pro App 按了 LINE 登入（或綁定 LINE）嗎？按下確認後，切回那個 App 就會自動完成。',
     note: '如果不是你本人剛剛操作的，請直接關閉這個頁面，不要按確認。',
-    en: 'Confirm to finish signing in, then switch back to the home-screen app.',
+    en: 'Confirm to finish signing in with (or binding) LINE, then switch back to the home-screen app.',
   },
   done: {
     icon: '✅',
     title: '已確認，請切回 App',
-    body: '請切回主畫面上的 Poker Sync Pro App，會自動完成登入。這個頁面可以關閉了。',
-    en: 'Done — switch back to the home-screen app to finish signing in.',
+    body: '請切回主畫面上的 Poker Sync Pro App，會自動完成。這個頁面可以關閉了。',
+    en: 'Done — switch back to the home-screen app to finish.',
   },
   cancelled: {
     icon: '↩️',
@@ -132,7 +132,7 @@ export function renderPage(kind, { state } = {}) {
   const form = kind === 'confirm'
     ? `<form method="post">
         <input type="hidden" name="state" value="${escapeHtml(state)}">
-        <button type="submit">確認登入</button>
+        <button type="submit">確認</button>
       </form>`
     : '';
   const note = page.note ? `<p class="note">${escapeHtml(page.note)}</p>` : '';
