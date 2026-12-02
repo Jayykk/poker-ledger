@@ -20,22 +20,23 @@ const num = (v) => {
 // ── 活動轉房間 ───────────────────────────────────────────────────────
 
 /**
- * Periods of an event whose table just opened: active with a game now, and
- * not before (or with another game before). Custom periods have no table.
+ * The period of an event whose table just opened: the event's activeSlot
+ * moved to a new table. Read from activeSlot, not from `periods`: any player
+ * may rewrite `periods` (an RSVP; the rules can't check each period), but
+ * only the host writes activeSlot. Custom periods have no table.
  *
  * @param {?object} before sessions/{id} before.
  * @param {?object} after sessions/{id} after.
- * @return {Array<{period: object, index: number}>}
+ * @return {Array<{period: object, index: number}>} none or one.
  */
 export function openedTables(before, after) {
-  const prev = new Map((before?.periods || []).filter(Boolean).map((p) => [p.id, p]));
-  return (after?.periods || [])
-    .map((period, index) => ({ period, index }))
-    .filter(({ period }) => period && period.type !== 'custom' && period.status === 'active' && period.gameId)
-    .filter(({ period }) => {
-      const was = prev.get(period.id);
-      return !was || was.status !== 'active' || was.gameId !== period.gameId;
-    });
+  const slot = after?.activeSlot;
+  if (!slot?.gameId || slot.type === 'custom' || before?.activeSlot?.gameId === slot.gameId) return [];
+  const periods = after?.periods || [];
+  const index = periods.findIndex((p) => p && p.id === slot.id);
+  const period = periods[index];
+  if (!period || period.type === 'custom' || period.status !== 'active' || period.gameId !== slot.gameId) return [];
+  return [{ period, index }];
 }
 
 /**

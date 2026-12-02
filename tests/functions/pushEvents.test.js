@@ -17,9 +17,17 @@ describe('活動轉房間', () => {
   const period = (over = {}) => ({
     id: 'p1', type: 'cash', status: 'queued', gameId: null, rosterUids: ['host', 'amy', 'bob'], ...over,
   });
-  const session = (periods, over = {}) => ({
-    hostUid: 'host', participantUids: ['host', 'amy', 'bob'], periods, ...over,
-  });
+  // activeSlot: what the host's activateIndex writes with the periods
+  const session = (periods, over = {}) => {
+    const live = periods.find((p) => p.status === 'active');
+    return {
+      hostUid: 'host',
+      participantUids: ['host', 'amy', 'bob'],
+      periods,
+      activeSlot: live ? { id: live.id, type: live.type, gameId: live.gameId || null } : null,
+      ...over,
+    };
+  };
 
   it('a period that becomes active with its table is reported once', () => {
     const before = session([period(), period({ id: 'p2', type: 'tournament' })]);
@@ -33,6 +41,17 @@ describe('活動轉房間', () => {
     // active without a game yet, or a custom period: no table to join
     expect(openedTables(before, session([period({ status: 'active' })]))).toEqual([]);
     expect(openedTables(before, session([period({ type: 'custom', status: 'active', gameId: 'x' })]))).toEqual([]);
+  });
+
+  it('a player rewriting `periods` (an RSVP write) opens nothing: only the host moves activeSlot', () => {
+    const before = session([period()]);
+    // the periods say a table opened, but activeSlot didn't move
+    const forged = { ...session([period({ status: 'active', gameId: 'x1', label: 'spam' })]), activeSlot: null };
+    expect(openedTables(before, forged)).toEqual([]);
+    // activeSlot unchanged while a period's game is swapped: nothing either
+    const open = session([period({ status: 'active', gameId: 'g1' })]);
+    const swapped = { ...open, periods: [period({ status: 'active', gameId: 'x2' })] };
+    expect(openedTables(open, swapped)).toEqual([]);
   });
 
   it('only people who joined themselves, never whoever opened it', () => {

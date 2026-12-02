@@ -95,6 +95,17 @@ describe('sendPush', () => {
     expect(messaging.sent).toHaveLength(2);
   });
 
+  it('the event claim failing for another reason: sent anyway', async () => {
+    const db = fakeDb(tokens);
+    const collection = db.collection;
+    db.collection = (path) => (path === 'pushEvents'
+      ? { doc: () => ({ create: async () => { throw Object.assign(new Error('unavailable'), { code: 14 }); } }) }
+      : collection(path));
+    const messaging = fakeMessaging();
+    const result = await sendPush(db, [{ uid: 'bob', build: () => ({ title: 'T', body: 'B' }) }], { messaging, eventId: 'ev-9' });
+    expect(result).toEqual({ sent: 1, failed: 0, removed: 0 });
+  });
+
   it('nothing to send: no event claimed', async () => {
     const db = fakeDb(tokens);
     await sendPush(db, [{ uid: 'nobody', build: () => ({}) }], { messaging: fakeMessaging(), eventId: 'ev-3' });
@@ -125,7 +136,13 @@ describe('the four pushes, end to end', () => {
     const db = fakeDb(tokens);
     const messaging = fakeMessaging();
     const period = (over) => ({ id: 'p1', type: 'cash', label: '', rosterUids: ['host', 'amy', 'bob'], ...over });
-    const session = (p) => ({ name: '週五德州夜', hostUid: 'host', participantUids: ['host', 'amy', 'bob'], periods: [p] });
+    const session = (p) => ({
+      name: '週五德州夜',
+      hostUid: 'host',
+      participantUids: ['host', 'amy', 'bob'],
+      periods: [p],
+      activeSlot: p.status === 'active' ? { id: p.id, type: p.type, gameId: p.gameId } : null,
+    });
     await notifyTablesOpened(db, {
       sessionId: 's1',
       before: session(period({ status: 'queued' })),

@@ -41,7 +41,8 @@ const ALREADY_EXISTS = 6;
  *
  * @param {FirebaseFirestore.Firestore} db Firestore.
  * @param {string} eventId The trigger's event.id.
- * @return {Promise<boolean>} true the first time.
+ * @return {Promise<boolean>} true the first time (or when it can't tell:
+ *   a rare double push beats a lost one).
  */
 async function firstDelivery(db, eventId) {
   try {
@@ -52,7 +53,8 @@ async function firstDelivery(db, eventId) {
     return true;
   } catch (error) {
     if (error?.code === ALREADY_EXISTS || error?.code === 'already-exists') return false;
-    throw error;
+    console.warn('[push] event claim failed, sending anyway', eventId, error?.code || error);
+    return true;
   }
 }
 
