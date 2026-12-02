@@ -385,6 +385,8 @@ import TitleBadge from '../components/common/TitleBadge.vue';
 import TitlePickGrid from '../components/common/TitlePickGrid.vue';
 import PlayerAvatar from '../components/common/PlayerAvatar.vue';
 import { useUserTitles } from '../composables/useUserTitles.js';
+import { useSiteTitleStats } from '../composables/useSiteTitleStats.js';
+import { apexRevealed } from '../utils/codex.js';
 import {
   TITLE_FAMILIES, FRAME_TIERS, THEME_FRAMES, APEX_FRAMES, getTitleFamily, normalizeTitlePrefs,
   titleCount, earnedFrame, earnedThemeFrames, earnedApexFrames, earnedCrownFrames, CROWN_FRAMES, frameRank, wornCrowns, crownCtxOf, CROWN_TIER,
@@ -489,11 +491,18 @@ const crownFrameOptions = computed(() => {
   const earned = new Set(earnedCrownFrames(crownCtxOf(myTitles.value, currentCrownMonth())));
   return CROWN_FRAMES.map((f) => ({ id: f.id, locked: !earned.has(f.id) }));
 });
+// The 十階框 group stays out until someone anywhere reaches a title's last
+// step (site-wide counts, read when the picker opens, or my own doc)
+const { siteStats, loadSiteStats } = useSiteTitleStats();
+watch(frameOpen, (open) => {
+  if (open && user.value?.uid) loadSiteStats();
+});
+const apexShown = computed(() => apexRevealed(siteStats.value, [myTitles.value]));
 const specialFrameGroups = computed(() => [
   { kind: 'theme', titleKey: 'titles.frameThemes', testid: 'frame-themes', options: themeFrameOptions.value },
   { kind: 'apex', titleKey: 'titles.frameApex', testid: 'frame-apex', options: apexFrameOptions.value },
   { kind: 'crown', titleKey: 'titles.frameCrowns', testid: 'frame-crowns', options: crownFrameOptions.value },
-]);
+].filter((group) => group.kind !== 'apex' || apexShown.value));
 
 // 只顯示已獲得: on unless turned off on this device (try/catch: storage can be
 // blocked)

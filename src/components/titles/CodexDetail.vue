@@ -213,11 +213,12 @@ function titleView(id) {
   };
 }
 
-// The family's themed frame, then its 十階框 (`apex`), each if it has one
+// The family's themed frame, then its 十階框 (`apex`), each if it has one;
+// the 十階框 only once they are shown at all (ctx.apexShown)
 function framesOfFamily(familyId) {
   return [
     ...THEME_FRAMES.filter((f) => f.family === familyId),
-    ...APEX_FRAMES.filter((f) => f.family === familyId).map((f) => ({ ...f, apex: true })),
+    ...(props.ctx.apexShown ? APEX_FRAMES.filter((f) => f.family === familyId).map((f) => ({ ...f, apex: true })) : []),
   ];
 }
 
@@ -228,7 +229,7 @@ function dateOf(at) {
 function frameView(id) {
   const { ctx } = props;
   const status = frameStatus(id, ctx.myDoc, ctx.crownMonth);
-  if (!status) return null;
+  if (!status || (status.kind === 'apex' && !ctx.apexShown)) return null;
   const worn = ctx.myFrame === id;
   const view = {
     kind: 'frame',

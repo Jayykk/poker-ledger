@@ -312,8 +312,9 @@ describe('稱號圖鑑 tabs', () => {
     const tab = (id) => w.find(`[data-testid="codex-tabs"] [data-tab="${id}"]`);
     expect(tab('titles').classes()).toContain('active');
     expect(tab('titles').text()).toContain('/ 270');
-    // every frame of the catalog; 印鈔機 (worn this month) is the only one earned
-    expect(tab('frames').text()).toContain(`1 / ${FRAME_TIERS.length + THEME_FRAMES.length + APEX_FRAMES.length + CROWN_FRAMES.length}`);
+    // every frame of the catalog but the 十階框 (nobody at step 10 yet); 印鈔機
+    // (worn this month) is the only one earned
+    expect(tab('frames').text()).toContain(`1 / ${FRAME_TIERS.length + THEME_FRAMES.length + CROWN_FRAMES.length}`);
     expect(w.find('[data-testid="throne"]').exists()).toBe(true);
     expect(w.find('[data-family="regular"]').exists()).toBe(true);
     expect(w.find('[data-testid="codex-frames"]').exists()).toBe(false);
@@ -342,15 +343,13 @@ describe('稱號圖鑑 頭像框 tab', () => {
     route.query = { tab: 'frames' };
   });
 
-  it('every frame in four groups; earned / worn marked; the rest say how far', async () => {
+  it('every frame in its group; earned / worn marked; the rest say how far', async () => {
     const w = await mountCodex();
     const section = w.find('[data-testid="codex-frames"]');
     const ids = section.findAll('[data-frame]').map((b) => b.attributes('data-frame'));
-    expect(ids).toEqual([...FRAME_TIERS, ...THEME_FRAMES, ...APEX_FRAMES, ...CROWN_FRAMES].map((f) => f.id));
-    // 十階框: its own group, counted like a themed frame but up to the family's last step
-    expect(section.text()).toContain(zhTW.titles.codexDetail.kind.apex);
-    const hostApex = APEX_FRAMES.find((f) => f.family === 'netWin');
-    expect(section.find(`[data-frame="${hostApex.id}"]`).find('.tv-frame-sub').text()).toBe(`第 0/${hostApex.minTier} 階`);
+    // Nobody anywhere at a title's last step: no 十階框 group yet
+    expect(ids).toEqual([...FRAME_TIERS, ...THEME_FRAMES, ...CROWN_FRAMES].map((f) => f.id));
+    expect(section.text()).not.toContain(zhTW.titles.codexDetail.kind.apex);
     const tile = (id) => section.find(`[data-frame="${id}"]`);
     // 1 title held: bronze needs 10
     expect(tile('bronze').classes()).not.toContain('earned');
@@ -402,6 +401,42 @@ describe('稱號圖鑑 頭像框 tab', () => {
     ]);
     await d.find('button.cd-link').trigger('click');
     expect(routerCalls.at(-1)).toEqual(['replace', { query: { tab: 'frames', item: 'crown:crownProfit' } }]);
+  });
+
+  it('十階框: hidden (group, count, link, detail) until someone reaches step 10, then all of them', async () => {
+    const regularApex = APEX_FRAMES.find((f) => f.family === 'regular');
+    const stats = docs['titleStats/global'];
+    // Hidden: a link straight to one opens nothing; a title's detail doesn't name it
+    route.query = { tab: 'frames', item: `frame:${regularApex.id}` };
+    let w = await mountCodex();
+    expect(w.find('[data-testid="codex-frame"]').exists()).toBe(false);
+    route.query = { item: 'title:regular' };
+    await flushPromises();
+    expect(w.find('[data-testid="codex-title"]').text()).not.toContain(zhTW.titles.frames[regularApex.id]);
+
+    // One player somewhere at step 10 (any family): every 十階框 shows
+    docs['titleStats/global'] = { ...stats, titles: { ...stats.titles, netWin: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] } };
+    try {
+      route.query = { tab: 'frames' };
+      w = await mountCodex();
+      const section = w.find('[data-testid="codex-frames"]');
+      const ids = section.findAll('[data-frame]').map((b) => b.attributes('data-frame'));
+      expect(ids).toEqual([...FRAME_TIERS, ...THEME_FRAMES, ...APEX_FRAMES, ...CROWN_FRAMES].map((f) => f.id));
+      expect(section.text()).toContain(zhTW.titles.codexDetail.kind.apex);
+      const total = FRAME_TIERS.length + THEME_FRAMES.length + APEX_FRAMES.length + CROWN_FRAMES.length;
+      expect(w.find('[data-testid="codex-tabs"] [data-tab="frames"]').text()).toContain(`1 / ${total}`);
+      // counted like a themed frame but up to the family's last step
+      const netWinApex = APEX_FRAMES.find((f) => f.family === 'netWin');
+      expect(section.find(`[data-frame="${netWinApex.id}"]`).find('.tv-frame-sub').text()).toBe(`第 0/${netWinApex.minTier} 階`);
+      route.query = { tab: 'frames', item: `frame:${regularApex.id}` };
+      await flushPromises();
+      expect(w.find('[data-testid="codex-frame"]').exists()).toBe(true);
+      route.query = { item: 'title:regular' };
+      await flushPromises();
+      expect(w.find('[data-testid="codex-title"]').text()).toContain(zhTW.titles.frames[regularApex.id]);
+    } finally {
+      docs['titleStats/global'] = stats;
+    }
   });
 });
 

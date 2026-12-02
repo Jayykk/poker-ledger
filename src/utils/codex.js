@@ -2,7 +2,8 @@
 // players (the 牌友圈) hold a title step / frame / crown. Pure, shared by
 // TitlesView and its detail dialog.
 import {
-  APEX_FRAMES, CROWN_FRAMES, CROWN_IDS, FRAME_TIERS, THEME_FRAMES, TITLE_TIER_COUNT, crownCtxOf, getApexFrame,
+  APEX_FRAMES, CROWN_FRAMES, CROWN_IDS, FRAME_TIERS, THEME_FRAMES, TITLE_FAMILIES, TITLE_TIER_COUNT, crownCtxOf,
+  getApexFrame,
   getCrownFrame, getThemeFrame, lastingFrames, titleCount, wonCrownMonths, wornCrowns,
 } from './titles.js';
 
@@ -35,6 +36,23 @@ export function framesOfKind(kind) {
   if (kind === 'apex') return APEX_FRAMES.map((f) => f.id);
   if (kind === 'crown') return CROWN_FRAMES.map((f) => f.id);
   return [];
+}
+
+/**
+ * Whether the 十階框 are shown at all. They stay a surprise (no group, no
+ * count, no detail, no link from a title) until someone anywhere reaches a
+ * title's last step; then all of them appear at once. Known from the
+ * site-wide counts (titleStats/global), or from the docs at hand (my own, my
+ * 牌友圈) when those counts haven't loaded or are older than the step.
+ *
+ * @param {?object} siteStats titleStats/global.
+ * @param {Array<?object>} [docs] userTitles entries at hand.
+ * @return {boolean}
+ */
+export function apexRevealed(siteStats, docs = []) {
+  const last = TITLE_TIER_COUNT;
+  return TITLE_FAMILIES.some((fam) => (Number(siteStats?.titles?.[fam.id]?.[last - 1]) || 0) > 0
+    || (docs || []).some((doc) => (Number(doc?.unlocked?.[fam.id]?.tier) || 0) >= last));
 }
 
 /**
