@@ -99,15 +99,25 @@ async function currentToken() {
   return fcm.api.getToken(fcm.messaging, { vapidKey: VAPID_KEY, serviceWorkerRegistration: registration });
 }
 
-async function saveToken(uid, token) {
-  const id = await tokenId(token);
-  await setDoc(doc(db, 'users', uid, PUSH_TOKENS, id), {
+// Bumped whenever this device's registration is turned off (toggle, logout,
+// another account): a refresh that started before must not bring it back.
+let generation = 0;
+
+// No await before the setDoc: a check made just before it still holds when
+// the write is queued (a later delete is queued after it, so it wins)
+function writeToken(uid, id, token) {
+  return setDoc(doc(db, 'users', uid, PUSH_TOKENS, id), {
     token,
     locale: String(i18n.global.locale.value || ''),
     standalone: !!isStandalone(),
     userAgent: String(navigator.userAgent || '').slice(0, 200),
     updatedAt: serverTimestamp(),
   }, { merge: true });
+}
+
+async function saveToken(uid, token) {
+  const id = await tokenId(token);
+  await writeToken(uid, id, token);
   return id;
 }
 
@@ -227,6 +237,7 @@ async function unregisterToken() {
  * @return {Promise<void>}
  */
 export async function disablePush(uid) {
+  generation += 1;
   const device = readPushDevice();
   writePushDevice(null);
   if (!device) return;
@@ -270,9 +281,10 @@ export async function retryPushCleanup(uid) {
  */
 export async function refreshPushDevice(uid) {
   if (!uid) return;
+  const started = generation;
   await retryPushCleanup(uid);
   const device = readPushDevice();
-  if (!device) return;
+  if (!device || started !== generation) return;
   if (device.uid !== uid) {
     // another account on this device now, and the old one never turned it off
     await disablePush(uid);
@@ -282,8 +294,12 @@ export async function refreshPushDevice(uid) {
   try {
     const token = await currentToken();
     if (!token) return;
-    const id = await saveToken(uid, token);
-    if (id !== device.id) {
+    const id = await tokenId(token);
+    // turned off or logged out meanwhile (getToken may even have made a new
+    // token after the old one was deleted): leave it off
+    if (started !== generation) return;
+    await writeToken(uid, id, token);
+    if (id !== device.id && started === generation) {
       await deleteDoc(doc(db, 'users', uid, PUSH_TOKENS, device.id)).catch(() => {});
       writePushDevice({ uid, id });
     }

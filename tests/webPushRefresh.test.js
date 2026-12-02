@@ -1,0 +1,71 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { STORAGE_KEYS } from '../src/utils/constants.js';
+
+// 推播通知 refresh on app start: keeps the registration current, but a logout
+// (or turning it off) that lands while it runs must not be undone by it.
+
+const fake = vi.hoisted(() => ({
+  setDoc: vi.fn(async () => {}),
+  deleteDoc: vi.fn(async () => {}),
+  getToken: vi.fn(),
+  deleteToken: vi.fn(async () => {}),
+}));
+vi.mock('../src/firebase-init.js', () => ({ app: {}, db: {} }));
+vi.mock('../src/i18n/index.js', () => ({ i18n: { global: { locale: { value: 'zh-TW' } } } }));
+vi.mock('firebase/firestore', () => ({
+  doc: (_db, ...path) => path.join('/'),
+  deleteDoc: fake.deleteDoc,
+  setDoc: fake.setDoc,
+  updateDoc: vi.fn(async () => {}),
+  serverTimestamp: () => 'ts',
+}));
+vi.mock('firebase/messaging', () => ({
+  isSupported: async () => true,
+  getMessaging: () => ({}),
+  getToken: fake.getToken,
+  deleteToken: fake.deleteToken,
+}));
+
+vi.stubEnv('VITE_FIREBASE_VAPID_KEY', 'test-vapid');
+vi.stubGlobal('Notification', { permission: 'granted' });
+vi.stubGlobal('PushManager', function PushManager() {});
+Object.defineProperty(navigator, 'serviceWorker', {
+  configurable: true,
+  value: { getRegistration: async () => ({}), register: async () => ({}) },
+});
+
+const { disablePush, refreshPushDevice, readPushDevice } = await import('../src/utils/webPush.js');
+
+const device = (uid, id) => localStorage.setItem(STORAGE_KEYS.PUSH_DEVICE, JSON.stringify({ uid, id }));
+
+beforeEach(() => {
+  localStorage.clear();
+  fake.setDoc.mockClear();
+  fake.deleteDoc.mockClear();
+  fake.getToken.mockReset();
+});
+
+describe('refresh on app start', () => {
+  it('saves the current token for the signed-in account', async () => {
+    device('me', 'old-id');
+    fake.getToken.mockResolvedValue('tok-1');
+    await refreshPushDevice('me');
+    expect(fake.setDoc).toHaveBeenCalledTimes(1);
+    expect(fake.setDoc.mock.calls[0][0]).toMatch(/^users\/me\/pushTokens\//);
+    // the token's id replaced the old one
+    expect(readPushDevice().id).not.toBe('old-id');
+  });
+
+  it('a logout while it waits for the token: nothing written back', async () => {
+    device('me', 'd1');
+    let release;
+    fake.getToken.mockImplementation(() => new Promise((r) => { release = r; }));
+    const refresh = refreshPushDevice('me');
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    await disablePush('me');
+    release('tok-new');
+    await refresh;
+    expect(fake.setDoc).not.toHaveBeenCalled();
+    expect(readPushDevice()).toBeNull();
+  });
+});
