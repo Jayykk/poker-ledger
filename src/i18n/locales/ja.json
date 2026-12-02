@@ -233,6 +233,8 @@
     "language": "言語",
     "sound": "サウンド",
     "notifications": "プッシュ通知",
+    "pushHint": "テーブル開始・立て替え・賞金ノックアウトをこの端末に通知します",
+    "pushOn": "プッシュ通知をオンにしました 🔔",
     "version": "バージョン",
     "upgradeAccount": "アカウントをアップグレード",
     "upgradeDescription": "メールをリンクしてゲーム記録を保存",
@@ -243,7 +245,11 @@
     "emailPasswordRequired": "メールとパスワードは必須です",
     "errors": {
       "notificationDenied": "通知の許可が拒否されました。ブラウザの設定で通知を有効にしてください。",
-      "notificationUnsupported": "このブラウザは通知をサポートしていません"
+      "notificationUnsupported": "このブラウザは通知をサポートしていません",
+      "pushNeedsHomeScreen": "iPhone ではホーム画面に追加し、ホーム画面から開くと通知をオンにできます",
+      "pushUnconfigured": "プッシュ通知はまだ設定されていません。しばらくしてからお試しください",
+      "pushFailed": "プッシュ通知をオンにできませんでした。しばらくしてからお試しください",
+      "pushNeedsUpdate": "新しいバージョンがあります。アプリを更新してからプッシュ通知をオンにしてください"
     },
     "lineNotify": "LINE プッシュ通知",
     "themes": {

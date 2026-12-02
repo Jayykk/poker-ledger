@@ -33,6 +33,12 @@
       "indexes": []
     },
     {
+      "collectionGroup": "pushEvents",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "hands",
       "fieldPath": "createdAt",
       "indexes": [

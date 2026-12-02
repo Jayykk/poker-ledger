@@ -87,6 +87,17 @@ service cloud.firestore {
       match /blindStructures/{structureId} {
         allow read, write: if isOwner(userId);
       }
+
+      // 推播通知: this user's devices (utils/webPush.js), read by the Cloud
+      // Functions that send pushes (handlers/push.js). Owner only: a token is
+      // a way to reach someone's phone.
+      match /pushTokens/{tokenId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          request.resource.data.token is string &&
+          request.resource.data.token.size() > 0 &&
+          request.resource.data.token.size() < 4096;
+      }
     }
 
     // ============================================

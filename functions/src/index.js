@@ -34,6 +34,10 @@ import { settleCashGame as settleCashGameHandler } from './handlers/cashSettleme
 import { reportClientError as reportClientErrorHandler } from './handlers/clientErrors.js';
 import { setTitlePrefs as setTitlePrefsHandler, syncPublicProfile } from './handlers/userTitles.js';
 import { refreshGameHandEvents } from './handlers/gameHandEvents.js';
+import {
+  notifyDrawOpen, notifyExpenseTagged, notifyKnockouts, notifyTablesOpened,
+} from './handlers/push.js';
+import { editorOf } from './utils/pushEvents.js';
 
 // Initialize Firebase Admin
 initializeApp();
@@ -280,5 +284,71 @@ export const onCompletedGameProjectionUpdate = onDocumentUpdated({ document: 'ga
     console.error('onCompletedGameProjectionUpdate failed:', gameId, error);
     await recordProjectionError(gameId, error);
     throw error;
+  }
+});
+
+// ── 推播 (handlers/push.js) ─────────────────────────────────────────
+// Each push trigger logs and swallows its errors: a push is a nicety, and a
+// thrown error would retry the trigger (and could push twice). A redelivered
+// event (at-least-once) is caught by its event.id (sendPush).
+const data = (snap) => (snap?.exists ? snap.data() : null);
+
+// 活動轉房間: a period of an event got its table → its players
+export const onSessionPush = onDocumentUpdated({ document: 'sessions/{sessionId}', database: FIRESTORE_DATABASE_ID }, async (event) => {
+  const { sessionId } = event.params;
+  try {
+    const result = await notifyTablesOpened(getFirestore(), {
+      sessionId,
+      before: data(event.data?.before),
+      after: data(event.data?.after),
+      actorUid: editorOf(data(event.data?.after)),
+    }, { eventId: event.id });
+    if (result.sent || result.failed) console.log('onSessionPush', sessionId, result);
+  } catch (error) {
+    console.error('onSessionPush failed:', sessionId, error);
+  }
+});
+
+// 代墊: an expense tags new people → them
+export const onExpensePush = onDocumentWritten({ document: 'sessions/{sessionId}/expenses/{expenseId}', database: FIRESTORE_DATABASE_ID }, async (event) => {
+  const { sessionId, expenseId } = event.params;
+  try {
+    const result = await notifyExpenseTagged(getFirestore(), {
+      sessionId,
+      expenseId,
+      before: data(event.data?.before),
+      after: data(event.data?.after),
+      actorUid: editorOf(data(event.data?.after)),
+    }, { eventId: event.id });
+    if (result.sent || result.failed) console.log('onExpensePush', sessionId, expenseId, result);
+  } catch (error) {
+    console.error('onExpensePush failed:', sessionId, expenseId, error);
+  }
+});
+
+// 賞金賽: a knockout (KO / PKO bounty, a mystery draw earned) → the eliminators
+export const onGameKnockoutPush = onDocumentUpdated({ document: 'games/{gameId}', database: FIRESTORE_DATABASE_ID }, async (event) => {
+  const { gameId } = event.params;
+  const after = data(event.data?.after);
+  if (after?.type !== 'tournament' || !after?.bounty) return;
+  try {
+    const result = await notifyKnockouts(getFirestore(), { gameId, before: data(event.data?.before), after }, { eventId: event.id });
+    if (result.sent || result.failed) console.log('onGameKnockoutPush', gameId, result);
+  } catch (error) {
+    console.error('onGameKnockoutPush failed:', gameId, error);
+  }
+});
+
+// 神秘賞金: the draw stage opened → everyone holding draws
+export const onDrawStagePush = onDocumentUpdated({ document: 'tournamentSessions/{sessionId}', database: FIRESTORE_DATABASE_ID }, async (event) => {
+  const { sessionId } = event.params;
+  try {
+    const result = await notifyDrawOpen(getFirestore(), {
+      before: data(event.data?.before),
+      after: data(event.data?.after),
+    }, { eventId: event.id });
+    if (result.sent || result.failed) console.log('onDrawStagePush', sessionId, result);
+  } catch (error) {
+    console.error('onDrawStagePush failed:', sessionId, error);
   }
 });

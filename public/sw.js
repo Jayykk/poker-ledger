@@ -85,3 +85,47 @@ self.addEventListener('message', (event) => {
     self.skipWaiting();
   }
 });
+
+// ── 推播 (Web Push through FCM) ───────────────────────────────────────
+// The Cloud Functions send data-only messages (functions/src/handlers/push.js):
+// { data: { title, body, url, tag } }. `url` is a hash route ('/session/abc');
+// a tap focuses an open app window on it, or opens one.
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { data: { body: event.data ? event.data.text() : '' } };
+  }
+  const data = payload.data || {};
+  const shown = payload.notification || {};
+  const title = data.title || shown.title || 'Poker Sync Pro';
+  const options = {
+    body: data.body || shown.body || '',
+    icon: `${self.registration.scope}icon.svg`,
+    badge: `${self.registration.scope}icon.svg`,
+    data: { url: data.url || '/' },
+  };
+  if (data.tag) {
+    options.tag = data.tag;
+    options.renotify = true;
+  }
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const path = String(event.notification.data?.url || '/');
+  const target = `${self.registration.scope}#${path.startsWith('/') ? path : `/${path}`}`;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const open = windows.find((c) => c.url.startsWith(self.registration.scope));
+    if (open) {
+      // The app moves itself (main.js, PUSH_NAVIGATE): no reload of a table
+      // that is already open
+      open.postMessage({ type: 'PUSH_NAVIGATE', path });
+      return open.focus();
+    }
+    return self.clients.openWindow(target);
+  })());
+});

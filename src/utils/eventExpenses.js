@@ -13,6 +13,13 @@
  * tested; useEventExpenses wires these to Firestore and Gemini.
  */
 
+import {
+  chargedLines, expenseDebts, expenseShares, lineAmount, toNumber,
+} from '../../functions/src/utils/expenseShares.js';
+
+// The share maths lives with the Cloud Functions (the 代墊 push uses it too)
+export { chargedLines, expenseDebts, expenseShares };
+
 export const LINE_KIND = { ITEM: 'item', FEE: 'fee' };
 
 // ── Receipt recognition (Gemini) ─────────────────────────────────────
@@ -65,13 +72,6 @@ Rules:
 - A discount printed under one item belongs to that item's amount, not to fees.
 - If the image is not a receipt or order, return empty lists.
 Respond with JSON only: {"merchant":"店名","platform":"Uber Eats","items":[{"name":"雞腿飯","quantity":1,"amount":120,"person":"Amy"}],"fees":[{"name":"外送費","amount":39},{"name":"優惠","amount":-50}],"total":229}`;
-
-const toNumber = (v) => {
-  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-  if (typeof v !== 'string') return null;
-  const n = Number(v.replace(/[^\d.-]/g, ''));
-  return v.trim() !== '' && Number.isFinite(n) ? n : null;
-};
 
 const cleanText = (v) => (typeof v === 'string' ? v.trim() : '');
 
@@ -218,16 +218,6 @@ export function linesFromReceipt(receipt, people = []) {
   return [...items, ...fees];
 }
 
-const lineAmount = (line) => {
-  const n = toNumber(line?.amount);
-  return n === null ? 0 : n;
-};
-
-/** Lines that are collected: ticked, with a non-zero amount. */
-export function chargedLines(lines = []) {
-  return lines.filter((l) => l && l.charged && lineAmount(l) !== 0);
-}
-
 /** A line nothing was typed into yet (dropped on save, never an error). */
 export function isBlankLine(line) {
   return !cleanText(line?.name) && toNumber(line?.amount) === null;
@@ -262,40 +252,6 @@ export function linesTotal(lines = []) {
 /** Sum of the charged lines. */
 export function chargedTotal(lines = []) {
   return chargedLines(lines).reduce((s, l) => s + lineAmount(l), 0);
-}
-
-/**
- * Each person's share of an expense's charged lines, whole dollars. A line is
- * split evenly between its assignees. Includes the payer's own share. Each
- * person is rounded on their own, so the payer absorbs the odd dollar rather
- * than someone being charged one they didn't spend.
- *
- * @param {{ lines: Array }} expense
- * @returns {Record<string, number>} uid → amount
- */
-export function expenseShares(expense) {
-  const exact = {};
-  for (const l of chargedLines(expense?.lines)) {
-    const who = [...new Set(l.assignees || [])].filter(Boolean);
-    if (!who.length) continue;
-    const each = lineAmount(l) / who.length;
-    for (const uid of who) exact[uid] = (exact[uid] || 0) + each;
-  }
-  const shares = {};
-  for (const [uid, amount] of Object.entries(exact)) shares[uid] = Math.round(amount);
-  return shares;
-}
-
-/**
- * Who owes the payer what for one expense (the payer's own share is left out).
- * @returns {Array<{ uid: string, amount: number }>} sorted by amount, largest first
- */
-export function expenseDebts(expense) {
-  const shares = expenseShares(expense);
-  return Object.entries(shares)
-    .filter(([uid, amount]) => uid !== expense?.payerUid && amount !== 0)
-    .map(([uid, amount]) => ({ uid, amount }))
-    .sort((a, b) => b.amount - a.amount);
 }
 
 /**

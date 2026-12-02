@@ -451,6 +451,9 @@ export function useSessions() {
       currentSlotIndex: index,
       activeSlot,
       periods: newPeriods,
+      // who opened it: the 活動轉房間 push skips them (Firestore triggers
+      // don't say which user made a change)
+      updatedBy: authStore.user?.uid || null,
       updatedAt: serverTimestamp(),
     });
     return { gameId, tournamentSessionId, type: period.type };

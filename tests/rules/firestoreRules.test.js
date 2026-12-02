@@ -17,7 +17,7 @@ import {
   assertFails,
 } from '@firebase/rules-unit-testing';
 import {
-  doc, getDoc, getDocs, setDoc, updateDoc, addDoc,
+  doc, getDoc, getDocs, setDoc, updateDoc, addDoc, deleteDoc,
   collection, collectionGroup, query, where,
 } from 'firebase/firestore';
 
@@ -660,6 +660,19 @@ describe('users / friends / invitations', () => {
     await assertFails(updateDoc(doc(aliceDb(), 'userTitles', ALICE), {
       'prefs.frame': 'diamond',
     }));
+  });
+
+  it('pushTokens (推播通知 devices): the owner only, and a token is required', async () => {
+    const mine = doc(aliceDb(), 'users', ALICE, 'pushTokens', 'd1');
+    await assertSucceeds(setDoc(mine, { token: 'fcm-token', locale: 'zh-TW' }, { merge: true }));
+    await assertSucceeds(getDoc(mine));
+    await assertFails(setDoc(doc(aliceDb(), 'users', ALICE, 'pushTokens', 'd2'), { locale: 'zh-TW' }));
+    // nobody else reads, lists, plants or removes them
+    await assertFails(getDoc(doc(bobDb(), 'users', ALICE, 'pushTokens', 'd1')));
+    await assertFails(getDocs(collection(bobDb(), 'users', ALICE, 'pushTokens')));
+    await assertFails(setDoc(doc(bobDb(), 'users', ALICE, 'pushTokens', 'd3'), { token: 'bobs' }));
+    await assertFails(deleteDoc(doc(bobDb(), 'users', ALICE, 'pushTokens', 'd1')));
+    await assertSucceeds(deleteDoc(mine));
   });
 
   it('titleStats (幾人拿到) are signed-in read, CF-write only', async () => {

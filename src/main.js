@@ -279,6 +279,14 @@ import { logger } from "./utils/logger.js";
   app.use(i18n);
   app.use(router);
 
+  // A push tapped while the app is open: sw.js asks it to go to the push's page
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      const path = event.data?.type === 'PUSH_NAVIGATE' ? String(event.data.path || '') : '';
+      if (path.startsWith('/')) router.push(path).catch(() => {});
+    });
+  }
+
   // ── Global error handling ─────────────────────────────────────────
   // Render/lifecycle errors and unhandled promise rejections previously
   // vanished into the console; surface them with a toast so users aren't

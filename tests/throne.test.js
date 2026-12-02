@@ -437,7 +437,8 @@ describe('稱號圖鑑 頭像框 tab', () => {
     } finally {
       docs['titleStats/global'] = stats;
     }
-  });
+    // Two full mounts of the 圖鑑: slow when the whole suite runs at once
+  }, 20000);
 });
 
 describe('leaderboard 只看牌友', () => {

@@ -116,6 +116,7 @@ import ToastNotification from './components/common/ToastNotification.vue';
 import ActionNotification from './components/common/ActionNotification.vue';
 import ConfirmDialog from './components/common/ConfirmDialog.vue';
 import { STORAGE_KEYS } from './utils/constants.js';
+import { refreshPushDevice, updatePushLocale } from './utils/webPush.js';
 
 const router = useRouter();
 const route = useRoute();
@@ -368,6 +369,15 @@ onMounted(async () => {
       console.error('[App] Slow start:', new Error(`Start took ${Math.round(totalMs / 1000)}s (${steps})`));
     }
   }
+});
+
+// 推播通知: keep this device's registration current (rotated token, language)
+watch(() => authStore.user?.uid, (uid) => {
+  if (uid) refreshPushDevice(uid);
+}, { immediate: true });
+// …and pushes follow a language switch right away
+watch(locale, (next) => {
+  updatePushLocale(authStore.user?.uid, next);
 });
 
 // Watch for auth changes
