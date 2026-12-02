@@ -14,6 +14,7 @@ import {
 import { doc, setDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from '../../firebase-init.js';
+import { disablePush } from '../../utils/webPush.js';
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null);
@@ -113,6 +114,9 @@ export const useAuthStore = defineStore('auth', () => {
    */
   const logout = async () => {
     try {
+      // This device stops getting this account's pushes (before signing out:
+      // only the owner may delete the device doc)
+      await disablePush(user.value?.uid).catch(() => {});
       await signOut(auth);
       user.value = null;
       return true;

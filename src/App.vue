@@ -116,6 +116,7 @@ import ToastNotification from './components/common/ToastNotification.vue';
 import ActionNotification from './components/common/ActionNotification.vue';
 import ConfirmDialog from './components/common/ConfirmDialog.vue';
 import { STORAGE_KEYS } from './utils/constants.js';
+import { refreshPushDevice } from './utils/webPush.js';
 
 const router = useRouter();
 const route = useRoute();
@@ -369,6 +370,11 @@ onMounted(async () => {
     }
   }
 });
+
+// 推播通知: keep this device's registration current (rotated token, language)
+watch(() => authStore.user?.uid, (uid) => {
+  if (uid) refreshPushDevice(uid);
+}, { immediate: true });
 
 // Watch for auth changes
 watch(() => authStore.user, async (newUser, oldUser) => {

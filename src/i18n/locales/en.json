@@ -233,6 +233,8 @@
     "language": "Language",
     "sound": "Sound",
     "notifications": "Push Notifications",
+    "pushHint": "Tables opening, expenses you owe and bounty knockouts, on this device",
+    "pushOn": "Push notifications are on 🔔",
     "version": "Version",
     "upgradeAccount": "Upgrade Account",
     "upgradeDescription": "Link your email to save your game records",
@@ -243,7 +245,10 @@
     "emailPasswordRequired": "Email and password are required",
     "errors": {
       "notificationDenied": "Notification permission was denied. Please enable notifications in your browser settings.",
-      "notificationUnsupported": "This browser does not support notifications"
+      "notificationUnsupported": "This browser does not support notifications",
+      "pushNeedsHomeScreen": "On iPhone, add this site to your Home Screen and open it from there to turn on notifications",
+      "pushUnconfigured": "Push notifications aren't set up yet. Please try again later",
+      "pushFailed": "Couldn't turn on push notifications. Please try again later"
     },
     "lineNotify": "LINE Push Notifications",
     "themes": {

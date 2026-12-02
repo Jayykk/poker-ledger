@@ -323,14 +323,20 @@
         </div>
       </BaseCard>
 
-      <!-- Notifications -->
+      <!-- 推播通知: real pushes to this device (開桌 / 代墊 / 賞金) -->
       <BaseCard padding="md">
-        <div class="flex justify-between items-center">
-          <span class="text-white">{{ $t('profile.notifications') }}</span>
+        <div class="flex justify-between items-center gap-3">
+          <div class="min-w-0">
+            <div class="text-white">{{ $t('profile.notifications') }}</div>
+            <div class="text-xs text-gray-400 mt-0.5" data-testid="push-hint">{{ $t('profile.pushHint') }}</div>
+          </div>
           <button
             @click="handleToggleNotifications"
-            class="w-12 h-6 rounded-full transition relative"
+            class="w-12 h-6 rounded-full transition relative shrink-0"
             :class="notificationsEnabled ? 'bg-emerald-600' : 'bg-slate-700'"
+            :disabled="notificationsBusy"
+            :aria-pressed="notificationsEnabled"
+            data-testid="push-toggle"
           >
             <div
               class="w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform"
@@ -398,7 +404,9 @@ import { applyFxLite, isFxLite } from '../utils/fx.js';
 const { t, locale } = useI18n();
 const router = useRouter();
 const { displayName, isGuest, user, logout, linkEmailToGuest } = useAuth();
-const { notificationsEnabled, toggleNotifications } = usePushNotification();
+const { notificationsEnabled, syncNotifications, toggleNotifications } = usePushNotification();
+// 推播通知 shows this device's state for whoever is signed in
+watch(() => user.value?.uid, (uid) => syncNotifications(uid), { immediate: true });
 const { lineNotifyEnabled, toggleLineNotify, isInLineClient } = useLiff();
 const notification = useNotification();
 const { withLoading } = useLoading();
@@ -600,18 +608,28 @@ const toggleSound = () => {
   localStorage.setItem(STORAGE_KEYS.SOUND_ENABLED, soundEnabled.value);
 };
 
+// Why it couldn't be turned on, as the toast says it (closing the prompt: nothing)
+const PUSH_ERRORS = {
+  'needs-home-screen': 'profile.errors.pushNeedsHomeScreen',
+  blocked: 'profile.errors.notificationDenied',
+  unsupported: 'profile.errors.notificationUnsupported',
+  unconfigured: 'profile.errors.pushUnconfigured',
+  failed: 'profile.errors.pushFailed',
+};
+const notificationsBusy = ref(false);
 const handleToggleNotifications = async () => {
-  const result = await toggleNotifications();
-  
-  if (!result.success) {
-    // Use setTimeout to avoid blocking the UI toggle animation
-    setTimeout(() => {
-      if (result.error === 'denied') {
-        notification.error(t('profile.errors.notificationDenied'));
-      } else if (result.error === 'unsupported') {
-        notification.error(t('profile.errors.notificationUnsupported'));
-      }
-    }, 100);
+  if (notificationsBusy.value) return;
+  notificationsBusy.value = true;
+  try {
+    const wasOn = notificationsEnabled.value;
+    const result = await toggleNotifications(user.value?.uid);
+    if (result.success) {
+      if (!wasOn) notification.success(t('profile.pushOn'));
+    } else if (PUSH_ERRORS[result.error]) {
+      notification.error(t(PUSH_ERRORS[result.error]));
+    }
+  } finally {
+    notificationsBusy.value = false;
   }
 };
 

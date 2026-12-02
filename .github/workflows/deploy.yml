@@ -48,6 +48,9 @@ jobs:
           # AI Logic, so the reCAPTCHA Enterprise site key is required in production.
           VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: ${{ vars.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY }}
           VITE_GEMINI_MODEL: ${{ vars.VITE_GEMINI_MODEL }}
+          # 推播通知 (Web Push): Firebase Console → Project settings → Cloud
+          # Messaging → Web Push certificates → the key pair's public key
+          VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
 
       - name: Setup Pages
         uses: actions/configure-pages@v6

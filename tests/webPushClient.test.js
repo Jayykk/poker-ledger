@@ -1,0 +1,124 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+import { runInNewContext } from 'vm';
+
+// 推播通知 on the device: the toggle (usePushNotification over utils/webPush)
+// and the service worker that shows a push and opens its page.
+
+const webPush = vi.hoisted(() => ({
+  on: false,
+  enable: vi.fn(),
+  disable: vi.fn(async () => {}),
+}));
+vi.mock('../src/utils/webPush.js', () => ({
+  isPushOn: () => webPush.on,
+  enablePush: webPush.enable,
+  disablePush: webPush.disable,
+}));
+
+const { usePushNotification } = await import('../src/composables/usePushNotification.js');
+
+beforeEach(() => {
+  webPush.on = false;
+  webPush.enable.mockReset();
+  webPush.disable.mockClear();
+});
+
+describe('推播通知 toggle', () => {
+  it('shows this device\'s state for the signed-in account', () => {
+    const { notificationsEnabled, syncNotifications } = usePushNotification();
+    webPush.on = true;
+    syncNotifications('me');
+    expect(notificationsEnabled.value).toBe(true);
+    webPush.on = false;
+    syncNotifications('someone-else');
+    expect(notificationsEnabled.value).toBe(false);
+  });
+
+  it('on: registers the device; a refusal says why and stays off', async () => {
+    const { notificationsEnabled, toggleNotifications } = usePushNotification();
+    webPush.enable.mockResolvedValueOnce({ ok: false, reason: 'needs-home-screen' });
+    expect(await toggleNotifications('me')).toEqual({ success: false, error: 'needs-home-screen' });
+    expect(notificationsEnabled.value).toBe(false);
+    webPush.enable.mockResolvedValueOnce({ ok: true });
+    expect(await toggleNotifications('me')).toEqual({ success: true });
+    expect(webPush.enable).toHaveBeenLastCalledWith('me');
+    expect(notificationsEnabled.value).toBe(true);
+    // off again: the device is removed
+    expect(await toggleNotifications('me')).toEqual({ success: true });
+    expect(webPush.disable).toHaveBeenCalledWith('me');
+    expect(notificationsEnabled.value).toBe(false);
+  });
+
+  it('logging out removes the device first (only the owner may delete it)', () => {
+    const auth = readFileSync(resolve(__dirname, '../src/store/modules/auth.js'), 'utf-8');
+    expect(auth).toMatch(/await disablePush\(user\.value\?\.uid\)\.catch\(\(\) => \{\}\);\s*\/?\/?[^\n]*\n?\s*await signOut\(auth\);/);
+    const app = readFileSync(resolve(__dirname, '../src/App.vue'), 'utf-8');
+    expect(app).toContain('if (uid) refreshPushDevice(uid);');
+  });
+});
+
+describe('service worker', () => {
+  // Run public/sw.js against a fake worker scope and collect its listeners
+  function loadWorker({ windows = [] } = {}) {
+    const listeners = {};
+    const shown = [];
+    const opened = [];
+    const self = {
+      location: { origin: 'https://example.test' },
+      registration: {
+        scope: 'https://example.test/poker-ledger/',
+        showNotification: async (title, options) => shown.push({ title, options }),
+      },
+      clients: {
+        matchAll: async () => windows,
+        openWindow: async (url) => opened.push(url),
+        claim: () => {},
+      },
+      addEventListener: (type, fn) => { listeners[type] = fn; },
+      skipWaiting: () => {},
+    };
+    const src = readFileSync(resolve(__dirname, '../public/sw.js'), 'utf-8');
+    runInNewContext(src, { self, caches: {}, fetch: () => {}, console, URL });
+    const fire = async (type, event) => {
+      const waits = [];
+      listeners[type]({ ...event, waitUntil: (p) => waits.push(p) });
+      await Promise.all(waits);
+    };
+    return { fire, shown, opened };
+  }
+
+  it('a push shows its title and body, tagged, with its page', async () => {
+    const w = loadWorker();
+    const payload = { data: { title: '週五德州夜 · 現金桌', body: '🃏 牌洗好了，就差你一個', url: '/session/s1?enter=1', tag: 'table-g1' } };
+    await w.fire('push', { data: { json: () => payload, text: () => '' } });
+    expect(w.shown).toEqual([{
+      title: '週五德州夜 · 現金桌',
+      options: expect.objectContaining({
+        body: '🃏 牌洗好了，就差你一個', tag: 'table-g1', renotify: true, data: { url: '/session/s1?enter=1' },
+      }),
+    }]);
+  });
+
+  it('a tap opens the app on the page, or tells an open window to go there', async () => {
+    const closed = { close: vi.fn(), data: { url: '/mystery-draw/g1' } };
+    let w = loadWorker();
+    await w.fire('notificationclick', { notification: closed });
+    expect(closed.close).toHaveBeenCalled();
+    expect(w.opened).toEqual(['https://example.test/poker-ledger/#/mystery-draw/g1']);
+
+    const win = { url: 'https://example.test/poker-ledger/#/lobby', postMessage: vi.fn(), focus: vi.fn(async () => {}) };
+    w = loadWorker({ windows: [win] });
+    await w.fire('notificationclick', { notification: { close: () => {}, data: { url: '/session/s1' } } });
+    expect(win.postMessage).toHaveBeenCalledWith({ type: 'PUSH_NAVIGATE', path: '/session/s1' });
+    expect(win.focus).toHaveBeenCalled();
+    expect(w.opened).toEqual([]);
+  });
+
+  it('the app follows PUSH_NAVIGATE with its router', () => {
+    const main = readFileSync(resolve(__dirname, '../src/main.js'), 'utf-8');
+    expect(main).toContain("event.data?.type === 'PUSH_NAVIGATE'");
+    expect(main).toContain("if (path.startsWith('/')) router.push(path)");
+  });
+});

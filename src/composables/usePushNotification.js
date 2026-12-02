@@ -1,116 +1,37 @@
-import { ref, computed } from 'vue';
-import { STORAGE_KEYS } from '../utils/constants.js';
-import { useNotificationStore } from '../store/modules/notification.js';
+// 我的 › 推播通知: real pushes to this device (utils/webPush.js). On = this
+// device is registered for the signed-in account with permission granted.
+import { ref } from 'vue';
+import { disablePush, enablePush, isPushOn } from '../utils/webPush.js';
+
+// One state for every page using it
+const notificationsEnabled = ref(false);
 
 /**
- * Composable for push notifications (now using in-app action notifications)
+ * @return {{notificationsEnabled: import('vue').Ref<boolean>,
+ *   syncNotifications: function(?string): void,
+ *   toggleNotifications: function(?string): Promise<{success: boolean, error?: string}>}}
  */
 export function usePushNotification() {
-  const notificationStore = useNotificationStore();
-  
-  const notificationsEnabled = ref(
-    localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS_ENABLED) !== 'false'
-  );
-  
-  // In-app notifications are always supported
-  const isSupported = computed(() => true);
-  
-  const canSendNotifications = computed(() => {
-    return notificationsEnabled.value;
-  });
-
-  /**
-   * Request notification permission (no longer needed, but kept for backward compatibility)
-   */
-  const requestPermission = async () => {
-    // In-app notifications don't need browser permission
-    notificationsEnabled.value = true;
-    localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS_ENABLED, 'true');
-    return { success: true };
+  /** Read this device's state for an account (the page's user). */
+  const syncNotifications = (uid) => {
+    notificationsEnabled.value = isPushOn(uid);
   };
 
   /**
-   * Send in-app action notification
-   * @param {string} title - Notification title
-   * @param {Object} options - Notification options
-   * @param {string} options.type - Notification type
-   * @param {string} options.body - Notification body message
-   * @param {string} options.message - Alternative to body
-   * @param {number} options.duration - Duration in milliseconds
-   * @param {Function} options.onConfirm - Confirm callback
-   * @param {Function} options.onDecline - Decline callback
-   * @param {boolean} options.force - If true, bypass user notification preferences (for critical game notifications)
+   * Flip it. Turning on asks for permission (call from the tap). error:
+   * 'needs-home-screen' | 'unsupported' | 'blocked' | 'unconfigured' |
+   * 'dismissed' | 'failed'.
    */
-  const sendNotification = (title, options = {}) => {
-    // If not forced and user has disabled notifications in preferences, skip
-    if (!options.force && !canSendNotifications.value) {
-      return null;
+  const toggleNotifications = async (uid) => {
+    if (notificationsEnabled.value) {
+      notificationsEnabled.value = false;
+      await disablePush(uid);
+      return { success: true };
     }
-
-    try {
-      const id = notificationStore.addActionNotification({
-        type: options.type || 'custom',
-        title,
-        message: options.body || options.message || '',
-        duration: options.duration || 30000,
-        onConfirm: options.onConfirm || null,
-        onDecline: options.onDecline || null
-      });
-      
-      return id;
-    } catch (err) {
-      console.error('Send notification error:', err);
-      return null;
-    }
+    const result = await enablePush(uid);
+    notificationsEnabled.value = result.ok;
+    return result.ok ? { success: true } : { success: false, error: result.reason };
   };
 
-  /**
-   * Send game invitation notification with Accept/Decline buttons
-   */
-  const sendInvitationNotification = (fromName, roomName, onConfirm, onDecline) => {
-    // Sanitize inputs to prevent XSS
-    const sanitizedFromName = String(fromName || 'Someone').replace(/[<>]/g, '').substring(0, 50);
-    const sanitizedRoomName = String(roomName || 'a game').replace(/[<>]/g, '').substring(0, 50);
-    
-    return sendNotification('Game Invitation', {
-      type: 'invitation',
-      body: `${sanitizedFromName} invited you to join ${sanitizedRoomName}`,
-      duration: 30000,
-      onConfirm: onConfirm || null,
-      onDecline: onDecline || null
-    });
-  };
-
-  /**
-   * Send game settlement notification (display only, no actions)
-   */
-  const sendSettlementNotification = (profit) => {
-    const profitText = profit >= 0 ? `+${profit}` : `${profit}`;
-    return sendNotification('Game Settled', {
-      type: 'settlement',
-      body: `Your final profit: ${profitText}`,
-      duration: 10000 // Shorter duration for info-only notifications
-    });
-  };
-
-  /**
-   * Toggle notifications on/off
-   */
-  const toggleNotifications = async () => {
-    // Toggle the setting
-    notificationsEnabled.value = !notificationsEnabled.value;
-    localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS_ENABLED, String(notificationsEnabled.value));
-    return { success: true };
-  };
-
-  return {
-    notificationsEnabled,
-    isSupported,
-    canSendNotifications,
-    requestPermission,
-    sendNotification,
-    sendInvitationNotification,
-    sendSettlementNotification,
-    toggleNotifications
-  };
+  return { notificationsEnabled, syncNotifications, toggleNotifications };
 }

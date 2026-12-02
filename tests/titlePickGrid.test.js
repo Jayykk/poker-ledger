@@ -40,7 +40,9 @@ vi.mock('../src/composables/useAuth.js', () => ({
   }),
 }));
 vi.mock('../src/composables/usePushNotification.js', () => ({
-  usePushNotification: () => ({ notificationsEnabled: ref(false), toggleNotifications: async () => ({ success: true }) }),
+  usePushNotification: () => ({
+    notificationsEnabled: ref(false), syncNotifications: () => {}, toggleNotifications: async () => ({ success: true }),
+  }),
 }));
 vi.mock('../src/composables/useNotification.js', () => ({
   useNotification: () => ({ error: vi.fn(), success: vi.fn() }),
