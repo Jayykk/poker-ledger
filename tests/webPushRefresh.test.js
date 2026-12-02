@@ -112,6 +112,21 @@ describe('refresh on app start', () => {
   });
 });
 
+describe('unregistering the token', () => {
+  it('hands messaging our service worker (after a reload it has none)', async () => {
+    device('me', 'd1');
+    await disablePush('me');
+    expect(fake.deleteToken).toHaveBeenCalledTimes(1);
+    expect(fake.deleteToken.mock.calls[0][0].swRegistration).toBeTruthy();
+  });
+
+  it('logout with no device record (storage cleared): the token is still unregistered', async () => {
+    await disablePush('me');
+    expect(fake.deleteToken).toHaveBeenCalledTimes(1);
+    expect(fake.deleteDoc).not.toHaveBeenCalled();
+  });
+});
+
 describe('another tab logs out meanwhile', () => {
   it('turning on, before that tab has signed out: nothing written', async () => {
     let release;

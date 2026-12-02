@@ -25,6 +25,12 @@ vi.mock('firebase/messaging', () => ({
   deleteToken: fake.deleteToken,
 }));
 
+// deleteToken goes through the app's service worker
+Object.defineProperty(navigator, 'serviceWorker', {
+  configurable: true,
+  value: { getRegistration: async () => ({}), register: async () => ({}) },
+});
+
 const {
   CLEANUP_TIMEOUT_MS, disablePush, retryPushCleanup, updatePushLocale,
 } = await import('../src/utils/webPush.js');

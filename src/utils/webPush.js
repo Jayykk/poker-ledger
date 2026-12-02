@@ -254,7 +254,15 @@ async function removeDeviceDoc(uid, id) {
 async function unregisterToken() {
   try {
     const fcm = await messagingApi();
-    if (fcm) await withTimeout(fcm.api.deleteToken(fcm.messaging), CLEANUP_TIMEOUT_MS);
+    if (!fcm) return true;
+    // deleteToken works through the messaging's service worker. After a
+    // reload it has none (only getToken sets it) and would register
+    // Firebase's default /firebase-messaging-sw.js, which isn't there (404 on
+    // Pages): hand it ours, as getToken does.
+    if (!fcm.messaging.swRegistration) {
+      fcm.messaging.swRegistration = await withTimeout(workerRegistration(), CLEANUP_TIMEOUT_MS);
+    }
+    await withTimeout(fcm.api.deleteToken(fcm.messaging), CLEANUP_TIMEOUT_MS);
     return true;
   } catch (error) {
     console.warn('[push] token delete failed', error?.code || error?.message || error);
@@ -274,7 +282,15 @@ export async function disablePush(uid) {
   bumpGeneration();
   const device = readPushDevice();
   writePushDevice(null);
-  if (!device) return;
+  if (!device) {
+    // No record (storage blocked or cleared), yet a token may be registered:
+    // unregister it, and FCM then rejects it (the next push deletes its doc)
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted'
+      && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      await unregisterToken();
+    }
+    return;
+  }
   // A device left on for another account (its logout never ran) can only
   // be unregistered from here
   // Side by side: an offline logout waits CLEANUP_TIMEOUT_MS at most
