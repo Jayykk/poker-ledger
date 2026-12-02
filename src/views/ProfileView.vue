@@ -325,7 +325,7 @@
 
       <!-- 推播通知: real pushes to this device (開桌 / 代墊 / 賞金) -->
       <BaseCard padding="md">
-        <div class="flex justify-between items-center gap-3">
+        <div class="flex justify-between items-center gap-3 text-left">
           <div class="min-w-0">
             <div class="text-white">{{ $t('profile.notifications') }}</div>
             <div class="text-xs text-gray-400 mt-0.5" data-testid="push-hint">{{ $t('profile.pushHint') }}</div>

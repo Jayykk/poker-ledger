@@ -102,8 +102,8 @@ self.addEventListener('push', (event) => {
   const title = data.title || shown.title || 'Poker Sync Pro';
   const options = {
     body: data.body || shown.body || '',
-    icon: `${self.registration.scope}icon.svg`,
-    badge: `${self.registration.scope}icon.svg`,
+    icon: `${self.registration.scope}icon-192.png`,
+    badge: `${self.registration.scope}badge-96.png`,
     data: { url: data.url || '/' },
   };
   if (data.tag) {
