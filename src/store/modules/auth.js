@@ -9,12 +9,14 @@ import {
   updateProfile,
   onAuthStateChanged,
   EmailAuthProvider,
-  linkWithCredential
+  linkWithCredential,
+  deleteUser
 } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from '../../firebase-init.js';
 import { disablePush } from '../../utils/webPush.js';
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null);
@@ -238,6 +240,122 @@ export const useAuthStore = defineStore('auth', () => {
     }
   };
 
+  /**
+   * Home-screen app LINE binding: like claimLineHandoff, but the backend binds
+   * that LINE account to the signed-in account instead of signing in. Resolves
+   * to 'pending' | 'ok' | 'cancelled' | 'expired', a refusal code
+   * (LINE_HAS_ACCOUNT, LINE_IN_USE, …) or 'failed'.
+   */
+  const claimLineLinkHandoff = async ({ state, codeVerifier }) => {
+    let data;
+    try {
+      const claimFn = httpsCallable(functions, 'claimLineLoginHandoff');
+      ({ data } = await claimFn({ state, codeVerifier, mode: 'link' }));
+    } catch (err) {
+      console.error('LINE link hand-off claim error:', err);
+      const code = /LINE_[A-Z_]+/.exec(String(err?.message || ''));
+      return code ? code[0] : 'failed';
+    }
+    if (data.status !== 'ok') return data.status;
+    // Bound on the server: that stands even if signing in again here fails
+    // (a guest then stays a guest on this device until the next sign-in).
+    try {
+      await refreshAfterUpgrade(data.customToken);
+    } catch (err) {
+      console.warn('Refresh after LINE link failed:', err);
+    }
+    return 'ok';
+  };
+
+  const callFn = async (name, data) => (await httpsCallable(functions, name)(data)).data;
+
+  /**
+   * Sign in again as the same account with a custom token from the backend.
+   * A guest who just added a passkey or bound LINE stops being a guest; others
+   * only pick up a photo / name the backend may have filled in.
+   */
+  const refreshAfterUpgrade = async (customToken) => {
+    if (auth.currentUser?.isAnonymous && customToken) {
+      await signInWithCustomToken(auth, customToken);
+      user.value = auth.currentUser;
+      return;
+    }
+    if (!auth.currentUser) return;
+    await auth.currentUser.reload();
+    // reload() changes the same user object in place
+    triggerRef(user);
+  };
+
+  /**
+   * Sign in with a passkey this device holds (functions/src/handlers/passkeys.js).
+   * Throws on failure — a closed passkey sheet included (see isPasskeyCancel).
+   */
+  const loginWithPasskey = async () => {
+    const { challengeId, options } = await callFn('passkeyLoginOptions');
+    const response = await startAuthentication({ optionsJSON: options });
+    const { customToken } = await callFn('passkeyLoginVerify', { challengeId, response });
+    await signInWithCustomToken(auth, customToken);
+    user.value = auth.currentUser;
+  };
+
+  /**
+   * Add a passkey to the signed-in account (a guest becomes a permanent
+   * account). Resolves to the new passkey's list entry; throws on failure.
+   */
+  const registerPasskey = async (name) => {
+    const { challengeId, options } = await callFn('passkeyRegisterOptions');
+    const response = await startRegistration({ optionsJSON: options });
+    return callFn('passkeyRegisterVerify', { challengeId, response, name });
+  };
+
+  const addPasskey = async (name) => {
+    const { passkey, customToken } = await registerPasskey(name);
+    await refreshAfterUpgrade(customToken);
+    return passkey;
+  };
+
+  /**
+   * New account that signs in with a passkey only: a guest account holding the
+   * name, plus a passkey. If the passkey isn't made, the guest is removed again;
+   * once the server holds it the account stays (the passkey opens it).
+   */
+  const signUpWithPasskey = async (name, passkeyName) => {
+    await signInAnonymously(auth);
+    const created = auth.currentUser;
+    let registered;
+    try {
+      await updateProfile(created, { displayName: name });
+      user.value = auth.currentUser;
+      registered = await registerPasskey(passkeyName);
+    } catch (err) {
+      try {
+        await deleteUser(created);
+      } catch {
+        await signOut(auth).catch(() => {});
+      }
+      user.value = auth.currentUser;
+      throw err;
+    }
+    await refreshAfterUpgrade(registered.customToken);
+  };
+
+  /** The signed-in account's passkeys ({ id, name, backedUp, createdAt, lastUsedAt }). */
+  const listPasskeys = async () => (await callFn('listPasskeys')).passkeys || [];
+
+  /** Remove one of the account's passkeys. Throws PASSKEY_LAST_SIGN_IN for the only way in. */
+  const deletePasskey = async (id) => {
+    await callFn('deletePasskey', { id });
+  };
+
+  /**
+   * Bind the LINE account behind a LIFF access token to the signed-in account,
+   * so LINE login opens this account. Throws (LINE_HAS_ACCOUNT, …) on refusal.
+   */
+  const linkLine = async (accessToken) => {
+    const { customToken } = await callFn('linkLineAccount', { accessToken });
+    await refreshAfterUpgrade(customToken);
+  };
+
   return {
     user,
     loading,
@@ -254,6 +372,13 @@ export const useAuthStore = defineStore('auth', () => {
     loginWithLine,
     refreshLineProfile,
     claimLineHandoff,
+    claimLineLinkHandoff,
+    loginWithPasskey,
+    addPasskey,
+    signUpWithPasskey,
+    listPasskeys,
+    deletePasskey,
+    linkLine,
     logout,
     updateGuestDisplayName,
     linkEmailToGuest

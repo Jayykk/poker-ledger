@@ -68,11 +68,22 @@ const initLiff = async () => {
 /**
  * Trigger LINE login (redirects in external browser, no-op in LINE client)
  */
-const loginWithLiff = () => {
+const loginWithLiff = (redirectUri) => {
   if (!isInitialized.value) return;
   if (!liff.isLoggedIn()) {
-    liff.login();
+    liff.login(redirectUri ? { redirectUri } : undefined);
   }
+};
+
+/**
+ * End the LINE (LIFF) session in this browser — not inside the LINE app, where
+ * it is LINE's own. Used when a LINE login made only to bind LINE didn't bind:
+ * left behind, app start would sign in as that LINE account.
+ */
+const logoutLiff = () => {
+  if (!isInitialized.value || liff.isInClient() || !liff.isLoggedIn()) return;
+  liff.logout();
+  isLoggedIn.value = false;
 };
 
 /**
@@ -1070,6 +1081,7 @@ export function useLiff() {
     lineNotifyEnabled: readonly(lineNotifyEnabled),
     initLiff,
     loginWithLiff,
+    logoutLiff,
     getAccessToken,
     fetchProfile,
     sendMessages,

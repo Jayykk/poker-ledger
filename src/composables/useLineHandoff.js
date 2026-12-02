@@ -26,8 +26,10 @@ const POLL_INTERVAL_MS = 3000;
  * @param {object} opts
  * @param {Function} opts.claim  ({ state, codeVerifier }) → status string
  * @param {Function} opts.onSuccess  called once signed in
+ * @param {string} [opts.storageKey]  where the pending hand-off is kept
+ *   (LINK_STORAGE_KEY for binding LINE from the profile page)
  */
-export function useLineHandoff({ claim, onSuccess }) {
+export function useLineHandoff({ claim, onSuccess, storageKey = undefined }) {
   const enabled = isStandaloneDisplay() && !!CHANNEL_ID;
   const waiting = ref(false);
   // '' | 'cancelled' | 'expired' | 'failed' — why the last attempt ended.
@@ -50,7 +52,7 @@ export function useLineHandoff({ claim, onSuccess }) {
     outcome.value = result;
     clearInterval(timer);
     timer = null;
-    clearPendingHandoff();
+    clearPendingHandoff(localStorage, storageKey);
   };
 
   const poll = async () => {
@@ -79,7 +81,7 @@ export function useLineHandoff({ claim, onSuccess }) {
   };
 
   const launch = (handoff, url) => {
-    savePendingHandoff(handoff);
+    savePendingHandoff(handoff, localStorage, storageKey);
     beginWaiting(handoff);
     if (url) window.location.href = url;
   };
@@ -112,7 +114,7 @@ export function useLineHandoff({ claim, onSuccess }) {
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
     window.addEventListener('pageshow', onVisible);
-    const saved = loadPendingHandoff();
+    const saved = loadPendingHandoff(localStorage, Date.now(), storageKey);
     if (saved) {
       beginWaiting(saved);
       poll();

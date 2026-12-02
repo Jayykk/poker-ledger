@@ -34,6 +34,10 @@ export function useAuth() {
     return await authStore.claimLineHandoff(handoff);
   };
 
+  const loginWithPasskey = () => authStore.loginWithPasskey();
+
+  const signUpWithPasskey = (name, passkeyName) => authStore.signUpWithPasskey(name, passkeyName);
+
   const logout = async () => {
     return await authStore.logout();
   };
@@ -58,6 +62,8 @@ export function useAuth() {
     guestLogin,
     loginWithLine,
     claimLineHandoff,
+    loginWithPasskey,
+    signUpWithPasskey,
     logout,
     updateGuestDisplayName,
     linkEmailToGuest

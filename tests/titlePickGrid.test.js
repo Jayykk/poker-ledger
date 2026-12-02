@@ -54,6 +54,8 @@ vi.mock('../src/composables/useLiff.js', () => ({
   useLiff: () => ({ lineNotifyEnabled: ref(false), toggleLineNotify: () => {}, isInLineClient: ref(false) }),
 }));
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: () => {} }) }));
+// The 登入方式 card has its own data (passkeys, LINE binding); not under test here.
+vi.mock('../src/components/profile/SignInMethods.vue', () => ({ default: { render: () => null } }));
 
 const { default: ProfileView } = await import('../src/views/ProfileView.vue');
 const { default: TitlePickGrid } = await import('../src/components/common/TitlePickGrid.vue');

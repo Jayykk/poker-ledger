@@ -111,6 +111,8 @@ import { useLoadingStore } from './store/modules/loading.js';
 import { useConfirm } from './composables/useConfirm.js';
 import { useLiff } from './composables/useLiff.js';
 import { lineProfileStale, lineProfileKey } from './utils/lineProfileSync.js';
+import { takeLineLinkIntent } from './utils/lineHandoff.js';
+import { authErrorKey } from './utils/passkey.js';
 import LoadingSpinner from './components/common/LoadingSpinner.vue';
 import ToastNotification from './components/common/ToastNotification.vue';
 import ActionNotification from './components/common/ActionNotification.vue';
@@ -127,7 +129,7 @@ const userStore = useUserStore();
 const notificationStore = useNotificationStore();
 const loadingStore = useLoadingStore();
 const { confirm } = useConfirm();
-const { isInLineClient, isLoggedIn: liffLoggedIn, initLiff, getAccessToken, fetchProfile } = useLiff();
+const { isInLineClient, isLoggedIn: liffLoggedIn, initLiff, getAccessToken, fetchProfile, logoutLiff } = useLiff();
 
 const loading = ref(true);
 // LIFF debug overlay — dev builds only; in production the logs aren't
@@ -207,6 +209,30 @@ const syncLineProfile = async () => {
   dbg(ok ? `✅ LINE profile refreshed: ${authStore.user?.photoURL}` : '⚠️ LINE profile refresh failed');
 };
 
+/**
+ * Bind the LINE account LIFF just signed in to the current account (the user
+ * tapped 綁定 LINE on the profile page before the LIFF login redirect). If it
+ * doesn't bind, that LINE session goes again: left behind, the next start
+ * would switch a guest to the LINE account (step 3 auto-login).
+ */
+const finishLineLink = async () => {
+  const token = getAccessToken();
+  if (!token) {
+    logoutLiff();
+    return;
+  }
+  dbg('⏳ linkLine...');
+  try {
+    await withTimeout(authStore.linkLine(token), 15000, 'linkLine');
+    notificationStore.success(t('auth.lineLinked'));
+    dbg('✅ LINE linked');
+  } catch (err) {
+    dbg(`❌ linkLine: ${err.message}`);
+    logoutLiff();
+    notificationStore.error(t(authErrorKey(err, 'auth.lineLinkFailed')), 6000);
+  }
+};
+
 // Debug logging helper (shows on LIFF debug overlay; no-op in production)
 const dbg = (msg) => {
   if (!isDev) return;
@@ -274,8 +300,12 @@ onMounted(async () => {
     const liffOk = await timed('initLiff', () => withTimeout(initLiff(), 10000, 'initLiff'));
     dbg(liffOk ? `✅ LIFF ready (loggedIn=${liffLoggedIn.value}, inClient=${isInLineClient.value})` : '⚠️ LIFF init failed or no LIFF_ID');
     
-    // Step 3: LIFF auto-login
-    if (liffLoggedIn.value) {
+    // Step 3: LIFF auto-login — or, back from 綁定 LINE on the profile page,
+    // bind that LINE account to the signed-in one instead of switching to it
+    const linkFor = takeLineLinkIntent();
+    if (liffLoggedIn.value && linkFor && authStore.user?.uid === linkFor) {
+      await finishLineLink();
+    } else if (liffLoggedIn.value) {
       const currentUser = authStore.user;
       const shouldAutoLogin = !currentUser || currentUser.isAnonymous;
       dbg(`🔑 shouldAutoLogin=${shouldAutoLogin} (user=${currentUser?.uid || 'null'}, anon=${currentUser?.isAnonymous})`);

@@ -60,6 +60,8 @@ vi.mock('../src/composables/useNotification.js', () => ({
 }));
 vi.mock('../src/composables/useLoading.js', () => ({ useLoading: () => ({ withLoading: (fn) => fn() }) }));
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: () => {} }) }));
+// The 登入方式 card has its own data (passkeys, LINE binding); not under test here.
+vi.mock('../src/components/profile/SignInMethods.vue', () => ({ default: { render: () => null } }));
 
 const { default: ProfileView } = await import('../src/views/ProfileView.vue');
 const i18n = createI18n({ legacy: false, locale: 'zh-TW', messages: { 'zh-TW': zhTW } });
