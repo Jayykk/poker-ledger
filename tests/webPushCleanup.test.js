@@ -7,6 +7,7 @@ import { STORAGE_KEYS } from '../src/utils/constants.js';
 const fake = vi.hoisted(() => ({
   deleteDoc: vi.fn(),
   deleteToken: vi.fn(),
+  updateDoc: vi.fn(),
 }));
 vi.mock('../src/firebase-init.js', () => ({ app: {}, db: {} }));
 vi.mock('../src/i18n/index.js', () => ({ i18n: { global: { locale: { value: 'zh-TW' } } } }));
@@ -14,6 +15,7 @@ vi.mock('firebase/firestore', () => ({
   doc: (_db, ...path) => path.join('/'),
   deleteDoc: fake.deleteDoc,
   setDoc: vi.fn(async () => {}),
+  updateDoc: fake.updateDoc,
   serverTimestamp: () => 'ts',
 }));
 vi.mock('firebase/messaging', () => ({
@@ -23,7 +25,9 @@ vi.mock('firebase/messaging', () => ({
   deleteToken: fake.deleteToken,
 }));
 
-const { CLEANUP_TIMEOUT_MS, disablePush, retryPushCleanup } = await import('../src/utils/webPush.js');
+const {
+  CLEANUP_TIMEOUT_MS, disablePush, retryPushCleanup, updatePushLocale,
+} = await import('../src/utils/webPush.js');
 
 const device = (uid, id) => localStorage.setItem(STORAGE_KEYS.PUSH_DEVICE, JSON.stringify({ uid, id }));
 const cleanup = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.PUSH_CLEANUP) || '[]');
@@ -34,6 +38,7 @@ beforeEach(() => {
   localStorage.clear();
   fake.deleteDoc.mockReset();
   fake.deleteToken.mockReset();
+  fake.updateDoc.mockReset();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -100,5 +105,28 @@ describe('retrying on a later app start', () => {
     fake.deleteToken.mockImplementation(ok);
     await retryPushCleanup('me');
     expect(cleanup()).toEqual([{ uid: 'me', id: 'd1', unregistered: true }]);
+  });
+});
+
+describe('switching the app language', () => {
+  it("this account's device: its stored language follows", async () => {
+    device('me', 'd1');
+    fake.updateDoc.mockImplementation(ok);
+    await updatePushLocale('me', 'ja');
+    expect(fake.updateDoc).toHaveBeenCalledWith('users/me/pushTokens/d1', { locale: 'ja', updatedAt: 'ts' });
+  });
+
+  it("push off, signed out, or another account's device: nothing written", async () => {
+    await updatePushLocale('me', 'ja');
+    device('old', 'd9');
+    await updatePushLocale('me', 'ja');
+    await updatePushLocale(null, 'ja');
+    expect(fake.updateDoc).not.toHaveBeenCalled();
+  });
+
+  it('a failed write stays quiet', async () => {
+    device('me', 'd1');
+    fake.updateDoc.mockRejectedValue(new Error('not-found'));
+    await expect(updatePushLocale('me', 'en')).resolves.toBeUndefined();
   });
 });

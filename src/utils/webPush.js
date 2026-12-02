@@ -13,7 +13,9 @@
 // iPhone / iPad: Safari delivers web pushes only to a home-screen app (iOS
 // 16.4+), never to a Safari tab.
 
-import { deleteDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import {
+  deleteDoc, doc, serverTimestamp, setDoc, updateDoc,
+} from 'firebase/firestore';
 import { app, db } from '../firebase-init.js';
 import { i18n } from '../i18n/index.js';
 import { STORAGE_KEYS } from './constants.js';
@@ -107,6 +109,28 @@ async function saveToken(uid, token) {
     updatedAt: serverTimestamp(),
   }, { merge: true });
   return id;
+}
+
+/**
+ * The app language changed: pushes to this device follow it (the Cloud
+ * Functions write each push in the device's stored language). Quiet.
+ *
+ * @param {?string} uid Signed-in user.
+ * @param {string} locale The new app language.
+ * @return {Promise<void>}
+ */
+export async function updatePushLocale(uid, locale) {
+  const device = readPushDevice();
+  if (!uid || !device || device.uid !== uid || !locale) return;
+  try {
+    // update, not set: never brings back a device doc that was removed
+    await updateDoc(doc(db, 'users', uid, PUSH_TOKENS, device.id), {
+      locale: String(locale),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.warn('[push] language update failed', error?.code || error);
+  }
 }
 
 /**
