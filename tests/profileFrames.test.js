@@ -20,6 +20,8 @@ const myDoc = {
   display: { familyId: 'hotStreak', tier: 5, frame: 'bronze' },
 };
 const calls = [];
+// titleStats/global: whether anyone anywhere is at a title's last step yet
+let siteStats = null;
 const themed = (family) => THEME_FRAMES.find((f) => f.family === family).id;
 
 vi.mock('../src/firebase-init.js', () => ({ db: {}, functions: {} }));
@@ -31,7 +33,9 @@ vi.mock('firebase/functions', () => ({
 }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db, collection, id) => ({ collection, id }),
-  getDoc: async () => ({ exists: () => true, data: () => myDoc }),
+  getDoc: async (r) => (r.collection === 'titleStats'
+    ? { exists: () => !!siteStats, data: () => siteStats }
+    : { exists: () => true, data: () => myDoc }),
   onSnapshot: (_ref, next) => {
     Promise.resolve().then(() => next({ exists: () => true, data: () => myDoc }));
     return () => {};
@@ -63,11 +67,13 @@ async function openPicker() {
   await flushPromises();
   const fold = w.findAll('button.title-fold').find((b) => b.text().includes('頭像框'));
   await fold.trigger('click');
+  await flushPromises();
   return w;
 }
 
 beforeEach(() => {
   calls.length = 0;
+  siteStats = null;
   localStorage.clear();
   document.documentElement.removeAttribute('data-fx');
 });
@@ -92,7 +98,22 @@ describe('頭像框 picker', () => {
     expect(w.findAll('[data-frame] .frame-opt-sub')).toHaveLength(0);
   });
 
+  it('十階框: no group at all (not even 還沒有) until someone reaches a title\'s last step', async () => {
+    siteStats = { titles: { netWin: [5, 4, 3, 3, 2, 2, 1, 1, 1, 0] } };
+    const w = await openPicker();
+    expect(w.find('[data-testid="frame-crowns-none"]').exists()).toBe(true);
+    expect(w.find('[data-testid="frame-apex-none"]').exists()).toBe(false);
+    await w.find('[data-testid="frames-earned-only"] input').trigger('change');
+    expect(w.find('[data-testid="frame-themes"]').exists()).toBe(true);
+    expect(w.find('[data-testid="frame-apex"]').exists()).toBe(false);
+    expect(w.find('[data-testid="frame-apex-none"]').exists()).toBe(false);
+    expect(w.text()).not.toContain(zhTW.titles.frameApex);
+    for (const id of APEX_FRAME_IDS) expect(w.find(`[data-frame="${id}"]`).exists()).toBe(false);
+  });
+
   it('turned off: every frame shows, the locked ones dashed, still and disabled; remembered on this device', async () => {
+    // someone somewhere is at step 10: the 十階框 are out
+    siteStats = { titles: { netWin: [5, 4, 3, 3, 2, 2, 1, 1, 1, 1] } };
     const w = await openPicker();
     await w.find('[data-testid="frames-earned-only"] input').trigger('change');
     expect(localStorage.getItem(STORAGE_KEYS.FRAMES_EARNED_ONLY)).toBe('false');

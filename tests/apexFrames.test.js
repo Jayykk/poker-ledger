@@ -6,7 +6,9 @@ import {
   THEME_FRAME_IDS, TITLE_TIER_COUNT, buildUserTitles, earnedApexFrames, earnedThemeFrames, getApexFrame,
   getThemeFrame, getTitleFamily, isFrameEarned, lastingFrames, resolveFrame, trackFrames, validateTitlePrefs,
 } from '../functions/src/utils/titleRules.js';
-import { FRAME_KINDS, frameKind, framesOfKind, frameStatus } from '../src/utils/codex.js';
+import {
+  FRAME_KINDS, apexRevealed, frameKind, framesOfKind, frameStatus,
+} from '../src/utils/codex.js';
 import { FRAME_FX_IDS, hasFrameFx } from '../src/utils/frameFx.js';
 
 // 十階框: a second frame per title family, earned at the family's last step.
@@ -122,6 +124,34 @@ describe('十階框 in the 圖鑑 and the picker', () => {
     });
     const done = { unlocked: at(10), frames: { [first.id]: 99 } };
     expect(frameStatus(first.id, done, '2026-12')).toMatchObject({ kind: 'apex', earned: true, at: 99 });
+  });
+
+  it('hidden until someone anywhere reaches a title\'s last step, then all at once', () => {
+    const steps = (n) => Array.from({ length: TITLE_TIER_COUNT }, (_, i) => (i < n ? 3 : 0));
+    // nobody there yet: site counts stop at step 9, no doc at hand at 10
+    expect(apexRevealed(null)).toBe(false);
+    expect(apexRevealed({ titles: { [first.family]: steps(9) } }, [{ unlocked: at(9) }, null])).toBe(false);
+    expect(apexRevealed({}, [{ unlocked: { [first.family]: { tier: 9 } } }])).toBe(false);
+    // one player at step 10 of any family, from the site counts …
+    expect(apexRevealed({ titles: { [first.family]: steps(10) } })).toBe(true);
+    const other = APEX_FRAMES[APEX_FRAMES.length - 1].family;
+    expect(apexRevealed({ titles: { [other]: steps(10) } }, [])).toBe(true);
+    // … or from a doc at hand (me, my 牌友圈) before the counts have it
+    expect(apexRevealed(null, [null, { unlocked: at(10) }])).toBe(true);
+  });
+
+  it('the 圖鑑, its detail and the picker all follow that one rule', () => {
+    const view = read('src/views/TitlesView.vue');
+    expect(view).toContain('const apexShown = computed(() => apexRevealed(siteStats.value, circleDocs.value));');
+    expect(view).toContain("FRAME_KINDS.filter((kind) => kind !== 'apex' || apexShown.value)");
+    expect(view).toContain("(frameKind(id) !== 'apex' || apexShown.value)");
+    expect(view).toContain('apexShown: apexShown.value,');
+    const detail = read('src/components/titles/CodexDetail.vue');
+    expect(detail).toContain('...(props.ctx.apexShown ? APEX_FRAMES');
+    expect(detail).toContain("if (!status || (status.kind === 'apex' && !ctx.apexShown)) return null;");
+    const profile = read('src/views/ProfileView.vue');
+    expect(profile).toContain('const apexShown = computed(() => apexRevealed(siteStats.value, [myTitles.value]));');
+    expect(profile).toContain(".filter((group) => group.kind !== 'apex' || apexShown.value));");
   });
 
   it('the picker lists them as a group; a title\'s detail links both of its frames', () => {

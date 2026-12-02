@@ -238,10 +238,10 @@ import {
   getTitleFamily, getThemeFrame, normalizeTitlePrefs, titleName, wonCrownMonths,
 } from '../utils/titles.js';
 import {
-  FRAME_KINDS, crownWearers, frameStatus, framesOfKind, frameKind,
+  FRAME_KINDS, apexRevealed, crownWearers, frameStatus, framesOfKind, frameKind,
 } from '../utils/codex.js';
+import { useSiteTitleStats } from '../composables/useSiteTitleStats.js';
 import { statsDocId } from '../../functions/src/utils/leaderboardStatsMath.js';
-import { TITLE_STATS_COLLECTION, TITLE_STATS_DOC } from '../../functions/src/utils/titleStatsMath.js';
 
 const { t, te } = useI18n();
 const route = useRoute();
@@ -415,7 +415,17 @@ function frameSub(id, status) {
   return t('titles.codexDetail.tileCount', { n: status.progress.value, total: status.progress.goal });
 }
 
-const frameGroups = computed(() => FRAME_KINDS.map((kind) => {
+// ── 幾人拿到 (site-wide) ───────────────────────────────────────────
+// One read once signed in (the rule needs it; on a reload the user arrives
+// after mount, see the watch below); without it (rules not deployed, offline)
+// the dialog shows the 牌友圈 counts only
+const { siteStats, loadSiteStats } = useSiteTitleStats();
+
+// 十階框: hidden everywhere here (group, count, detail, a title's link to it)
+// until someone reaches a title's last step, then all of them at once
+const apexShown = computed(() => apexRevealed(siteStats.value, circleDocs.value));
+
+const frameGroups = computed(() => FRAME_KINDS.filter((kind) => kind !== 'apex' || apexShown.value).map((kind) => {
   const items = framesOfKind(kind).map((id) => {
     const status = frameStatus(id, myDoc.value, crownMonth.value);
     return { id, earned: status.earned, worn: myFrame.value === id, sub: frameSub(id, status) };
@@ -425,20 +435,10 @@ const frameGroups = computed(() => FRAME_KINDS.map((kind) => {
 const framesEarned = computed(() => frameGroups.value.reduce((sum, g) => sum + g.earned, 0));
 const framesTotal = computed(() => frameGroups.value.reduce((sum, g) => sum + g.items.length, 0));
 
-// ── 幾人拿到 (site-wide) ───────────────────────────────────────────
-// One read once signed in (the rule needs it; on a reload the user arrives
-// after mount, see the watch below); without it (rules not deployed, offline)
-// the dialog shows the 牌友圈 counts only
-const siteStats = ref(null);
-function loadSiteStats() {
-  getDoc(doc(db, TITLE_STATS_COLLECTION, TITLE_STATS_DOC))
-    .then((snap) => { siteStats.value = snap.exists() ? snap.data() : null; })
-    .catch((error) => console.warn('[titles] title stats load failed', error?.code || error));
-}
-
 // ── Detail dialog (?item=kind:id) ─────────────────────────────────
+// A 十階框 not shown yet can't be opened from a link either
 const isItem = (kind, id) => (kind === 'title' && !!getTitleFamily(id) && getTitleFamily(id).group !== 'crown')
-  || (kind === 'frame' && !!frameKind(id))
+  || (kind === 'frame' && !!frameKind(id) && (frameKind(id) !== 'apex' || apexShown.value))
   || (kind === 'crown' && CROWN_IDS.includes(id));
 const openItem = computed(() => {
   const raw = route.query.item;
@@ -489,6 +489,7 @@ const detailCtx = computed(() => ({
   allStats: stats.value,
   siteStats: siteStats.value,
   circleDocs: circleDocs.value,
+  apexShown: apexShown.value,
   crownMonth: crownMonth.value,
   nameSet: nameSet.value,
   myFrame: myFrame.value,
