@@ -154,6 +154,7 @@
         :expenses="expenses"
         :people="people"
         :is-host="isHostView"
+        :open-id="typeof route.query?.expense === 'string' ? route.query.expense : ''"
       />
 
       <!-- Host console -->

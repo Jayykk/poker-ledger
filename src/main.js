@@ -12,6 +12,7 @@ import { buildThemeCss, applyTheme } from './utils/themes.js';
 import { applyFxLite, isFxLite } from './utils/fx.js';
 import { reportError, installHandledErrorReporting } from './utils/errorReport.js';
 import { STORAGE_KEYS as THEME_STORAGE_KEYS } from './utils/constants.js';
+import { takePendingPushPath } from './utils/pushNav.js';
 
 // Errors the app catches and logs go to the error-report issues too (and ones
 // that couldn't be sent while offline are sent once back online)
@@ -191,6 +192,13 @@ import { logger } from "./utils/logger.js";
       initLiff().catch(() => {}),
       new Promise((r) => setTimeout(r, 5000)),
     ]);
+  } else {
+    // Started by a tapped push (sw.js left its page): start on that page, even
+    // if this window was opened at the start page instead of the push's URL
+    const pushPath = await takePendingPushPath();
+    if (pushPath) {
+      history.replaceState(null, '', `${import.meta.env.BASE_URL || '/'}#${pushPath}`);
+    }
   }
 
   // Create router (hash is now clean)
@@ -283,9 +291,23 @@ import { logger } from "./utils/logger.js";
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', (event) => {
       const path = event.data?.type === 'PUSH_NAVIGATE' ? String(event.data.path || '') : '';
-      if (path.startsWith('/')) router.push(path).catch(() => {});
+      if (!path.startsWith('/')) return;
+      // Handled here: the copy sw.js also left must not move the app again later
+      takePendingPushPath().catch(() => {});
+      router.push(path).catch(() => {});
     });
+    // addEventListener (unlike onmessage) leaves the sw's messages queued
+    // until the page has loaded in some browsers: deliver them from now on
+    try { navigator.serviceWorker.startMessages(); } catch { /* not supported */ }
   }
+  // …and when the message never arrived (iOS can bring a backgrounded app to
+  // the front without it), the page sw.js left is taken on coming back
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    takePendingPushPath().then((path) => {
+      if (path) router.push(path).catch(() => {});
+    });
+  });
 
   // ── Global error handling ─────────────────────────────────────────
   // Render/lifecycle errors and unhandled promise rejections previously

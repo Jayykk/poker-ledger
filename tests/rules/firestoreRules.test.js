@@ -586,9 +586,9 @@ describe('sessions/{id}/expenses (代墊分帳)', () => {
     await assertFails(getDoc(expenseRef(charlieDb(), 'seeded')));
   });
 
-  it('a player records their own expense, not one paid by someone else', async () => {
+  it('a player records an expense, paid by them or by someone else, as themselves', async () => {
     await assertSucceeds(setDoc(expenseRef(bobDb()), expense()));
-    await assertFails(setDoc(expenseRef(bobDb(), 'exp-2'), expense({ payerUid: ALICE })));
+    await assertSucceeds(setDoc(expenseRef(bobDb(), 'exp-2'), expense({ payerUid: ALICE })));
     await assertFails(setDoc(expenseRef(bobDb(), 'exp-3'), expense({ createdBy: ALICE })));
     // Not in the event
     await assertFails(setDoc(expenseRef(charlieDb(), 'exp-4'),
@@ -599,10 +599,10 @@ describe('sessions/{id}/expenses (代墊分帳)', () => {
     await assertSucceeds(setDoc(expenseRef(aliceDb(), 'exp-h'), expense({ createdBy: ALICE })));
   });
 
-  it('the payer edits and deletes, but cannot hand the expense to someone else', async () => {
+  it('the payer edits (payer too) and deletes, but cannot change who recorded it', async () => {
     await assertSucceeds(updateDoc(expenseRef(bobDb(), 'seeded'), { title: '晚餐' }));
-    await assertFails(updateDoc(expenseRef(bobDb(), 'seeded'), { payerUid: ALICE }));
     await assertFails(updateDoc(expenseRef(bobDb(), 'seeded'), { createdBy: ALICE }));
+    await assertSucceeds(updateDoc(expenseRef(bobDb(), 'seeded'), { payerUid: ALICE }));
     const { deleteDoc } = await import('firebase/firestore');
     await assertSucceeds(deleteDoc(expenseRef(bobDb(), 'seeded')));
   });

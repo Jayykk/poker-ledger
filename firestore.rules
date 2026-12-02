@@ -389,9 +389,9 @@ service cloud.firestore {
 
       // Expenses (代墊分帳): orders someone paid for and how the event's
       // players pay them back. Players of the event (any period) and the host
-      // read them and record their own; the payer, whoever recorded it, and
-      // the host edit or delete one. Only the host may record or move an
-      // expense on someone else's behalf.
+      // read them and record them, naming any payer (one often fills in an
+      // order someone else paid for); the payer, whoever recorded it, and the
+      // host edit (payer too) or delete one.
       match /expenses/{expenseId} {
         function event() {
           return get(/databases/$(database)/documents/sessions/$(sessionId)).data;
@@ -410,13 +410,11 @@ service cloud.firestore {
         allow read: if isAuthenticated() && (isEventMember() || isAdmin());
         allow create: if isAuthenticated() && isEventMember() &&
           validExpense(request.resource.data) &&
-          request.resource.data.createdBy == request.auth.uid &&
-          (request.resource.data.payerUid == request.auth.uid || isEventHost());
+          request.resource.data.createdBy == request.auth.uid;
         allow update: if isAuthenticated() && validExpense(request.resource.data) &&
           request.resource.data.createdBy == resource.data.createdBy && (
             isEventHost() || isAdmin() ||
-            ((resource.data.payerUid == request.auth.uid || resource.data.createdBy == request.auth.uid) &&
-             request.resource.data.payerUid == resource.data.payerUid)
+            resource.data.payerUid == request.auth.uid || resource.data.createdBy == request.auth.uid
           );
         allow delete: if isAuthenticated() && (
           resource.data.payerUid == request.auth.uid ||

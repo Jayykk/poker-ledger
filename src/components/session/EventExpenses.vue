@@ -49,7 +49,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '../../store/modules/auth.js';
 import { expenseDebts, aggregateExpenses } from '../../utils/eventExpenses.js';
@@ -61,6 +61,8 @@ const props = defineProps({
   expenses: { type: Array, default: () => [] },
   people: { type: Array, default: () => [] },
   isHost: { type: Boolean, default: false },
+  /** An expense to open once it's in the list (a 代墊 push: ?expense=). */
+  openId: { type: String, default: '' },
 });
 
 const { t } = useI18n();
@@ -76,6 +78,16 @@ function openEditor(e) {
   editing.value = e;
   editorOpen.value = true;
 }
+
+// Opened once per id: closing it doesn't bring it back as the list updates
+let openedId = '';
+watch([() => props.openId, () => props.expenses], ([id, list]) => {
+  if (!id || id === openedId) return;
+  const e = (list || []).find((x) => x.id === id);
+  if (!e) return;
+  openedId = id;
+  openEditor(e);
+}, { immediate: true });
 
 function nameOf(e, uid) {
   return e.names?.[uid] || props.people.find((p) => p.uid === uid)?.name || e.payerName || '—';

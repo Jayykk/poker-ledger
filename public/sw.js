@@ -2,6 +2,9 @@
 // with the entry-bundle hash so each deploy ships a fresh sw.js (triggers the
 // update prompt + purges old caches). This literal is only the dev fallback.
 const CACHE_NAME = 'poker-sync-v3';
+// The page a tapped push asks for, left for the app (src/utils/pushNav.js)
+const PUSH_NAV_CACHE = 'poker-push-nav';
+const PUSH_NAV_KEY = '__push_pending';
 
 // Install event — do NOT skipWaiting here. Auto-activating meant every deploy
 // immediately took over open pages and main.js's controllerchange handler
@@ -68,7 +71,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cacheName) => {
-          if (cacheName !== CACHE_NAME) {
+          if (cacheName !== CACHE_NAME && cacheName !== PUSH_NAV_CACHE) {
             console.log('[SW] Deleting old cache:', cacheName);
             return caches.delete(cacheName);
           }
@@ -115,16 +118,29 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const path = String(event.notification.data?.url || '/');
-  const target = `${self.registration.scope}#${path.startsWith('/') ? path : `/${path}`}`;
+  const raw = String(event.notification.data?.url || '/');
+  const path = raw.startsWith('/') ? raw : `/${raw}`;
+  // ?__path= (main.js turns it into the hash route before the router starts),
+  // not #/…: an opened window's hash is the part most easily lost
+  const target = `${self.registration.scope}?__path=${encodeURIComponent(path.slice(1))}`;
   event.waitUntil((async () => {
+    // Left for the app too, which takes it on start and whenever it comes back
+    // to the front: iOS can bring back a window that never got the message
+    // below, or open the home-screen app at its start page, not at `target`
+    try {
+      const cache = await caches.open(PUSH_NAV_CACHE);
+      await cache.put(`${self.registration.scope}${PUSH_NAV_KEY}`,
+        new Response(JSON.stringify({ path, at: Date.now() }), { headers: { 'Content-Type': 'application/json' } }));
+    } catch (error) {
+      console.warn('[SW] push page not kept:', error);
+    }
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const open = windows.find((c) => c.url.startsWith(self.registration.scope));
     if (open) {
       // The app moves itself (main.js, PUSH_NAVIGATE): no reload of a table
       // that is already open
       open.postMessage({ type: 'PUSH_NAVIGATE', path });
-      return open.focus();
+      return open.focus().catch(() => {});
     }
     return self.clients.openWindow(target);
   })());

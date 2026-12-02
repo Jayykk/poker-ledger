@@ -80,6 +80,26 @@ describe('ExpenseEditor close button', () => {
   });
 });
 
+describe('ExpenseEditor payer', () => {
+  const payerSelect = (w) => w.findAll('select').find((s) => s.findAll('option').some((o) => o.text() === 'Amy'));
+
+  it('a player who is not the host can name someone else as the payer', async () => {
+    const w = mountEditor({ isHost: false });
+    const select = payerSelect(w);
+    expect(select.attributes('disabled')).toBeUndefined();
+    await select.setValue('amy');
+    expect(select.element.value).toBe('amy');
+  });
+
+  it('an expense the viewer can only read keeps its payer locked', () => {
+    const w = mountEditor({
+      isHost: false,
+      expense: { id: 'e1', title: 'x', payerUid: 'amy', createdBy: 'amy', names: { amy: 'Amy' }, lines: [] },
+    });
+    expect(payerSelect(w).attributes('disabled')).toBeDefined();
+  });
+});
+
 describe('overlay layers', () => {
   const read = (p) => readFileSync(resolve(__dirname, '..', p), 'utf8');
   const zOf = (cls) => Number(cls.match(/z-\[(\d+)\]/)?.[1] ?? cls.match(/z-(\d+)/)?.[1]);

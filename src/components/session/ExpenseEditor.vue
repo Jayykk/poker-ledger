@@ -335,8 +335,9 @@ watch(() => props.modelValue, (open) => {
 const isNew = computed(() => !draft.value.id);
 const canEdit = computed(() => isNew.value || props.isHost
   || draft.value.payerUid === myUid.value || draft.value.createdBy === myUid.value);
-// Recording on someone else's behalf is the host's call (mirrors the rules).
-const canChangePayer = computed(() => canEdit.value && props.isHost);
+// Anyone who can edit it names the payer: one player often fills in an order
+// someone else paid for (the rules allow it too).
+const canChangePayer = canEdit;
 const heading = computed(() => {
   if (isNew.value) return t('expense.editor.newTitle');
   return canEdit.value ? t('expense.editor.editTitle') : t('expense.editor.viewTitle');
