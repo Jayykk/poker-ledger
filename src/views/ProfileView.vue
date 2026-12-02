@@ -59,6 +59,9 @@
         </Transition>
       </div>
 
+      <!-- 登入方式: LINE binding, passkeys -->
+      <SignInMethods />
+
       <!-- 稱號 -->
       <BaseCard padding="md">
         <div class="flex justify-between items-center gap-2">
@@ -390,6 +393,7 @@ import BaseInput from '../components/common/BaseInput.vue';
 import TitleBadge from '../components/common/TitleBadge.vue';
 import TitlePickGrid from '../components/common/TitlePickGrid.vue';
 import PlayerAvatar from '../components/common/PlayerAvatar.vue';
+import SignInMethods from '../components/profile/SignInMethods.vue';
 import { useUserTitles } from '../composables/useUserTitles.js';
 import { useSiteTitleStats } from '../composables/useSiteTitleStats.js';
 import { apexRevealed } from '../utils/codex.js';

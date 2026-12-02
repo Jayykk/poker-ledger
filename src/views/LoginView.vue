@@ -42,6 +42,58 @@
         </span>
       </div>
 
+      <!-- Passkey: sign in, or a new account that signs in with a passkey only -->
+      <div v-if="passkeyReady" class="bg-slate-800 p-5 rounded-2xl border border-slate-700 space-y-3" data-testid="passkey-card">
+        <BaseButton
+          @click="handlePasskeyLogin"
+          :loading="passkeyBusy === 'login'"
+          :disabled="!!passkeyBusy"
+          variant="primary"
+          fullWidth
+          size="lg"
+          data-testid="passkey-login"
+        >
+          <span class="flex items-center justify-center gap-2">
+            <i class="fas fa-fingerprint"></i>
+            {{ $t('auth.passkeyLogin') }}
+          </span>
+        </BaseButton>
+
+        <div v-if="passkeySignUpOpen" class="space-y-3">
+          <p class="text-xs text-gray-400 text-left leading-relaxed">{{ $t('auth.passkeySignUpHint') }}</p>
+          <BaseInput
+            v-model="passkeyName"
+            type="text"
+            :placeholder="$t('auth.displayName')"
+          />
+          <BaseButton
+            @click="handlePasskeySignUp"
+            :loading="passkeyBusy === 'signup'"
+            :disabled="!!passkeyBusy || !passkeyName.trim()"
+            variant="secondary"
+            fullWidth
+            data-testid="passkey-signup"
+          >
+            {{ $t('auth.passkeySignUp') }}
+          </BaseButton>
+        </div>
+        <div
+          v-else
+          @click="passkeySignUpOpen = true"
+          class="text-xs text-gray-400 cursor-pointer hover:text-gray-300"
+          data-testid="passkey-signup-open"
+        >
+          {{ $t('auth.passkeySignUpOpen') }}
+        </div>
+        <div v-if="passkeyError" class="text-rose-400 text-xs">{{ passkeyError }}</div>
+      </div>
+
+      <div v-if="passkeyReady" class="relative py-2">
+        <span class="bg-[var(--bg-primary)] px-2 text-gray-500 text-xs">
+          {{ $t('common.or') }}
+        </span>
+      </div>
+
       <!-- Guest Login -->
       <div class="bg-slate-800 p-5 rounded-2xl border border-slate-700 space-y-3">
         <BaseInput
@@ -119,10 +171,11 @@ import { useLineHandoff } from '../composables/useLineHandoff.js';
 import { useLoading } from '../composables/useLoading.js';
 import BaseButton from '../components/common/BaseButton.vue';
 import BaseInput from '../components/common/BaseInput.vue';
+import { passkeySupported, defaultPasskeyName, isPasskeyCancel, authErrorKey } from '../utils/passkey.js';
 
 const { t } = useI18n();
 const router = useRouter();
-const { login, register, guestLogin, loginWithLine, claimLineHandoff, updateGuestDisplayName, loading, error } = useAuth();
+const { login, register, guestLogin, loginWithLine, claimLineHandoff, updateGuestDisplayName, loginWithPasskey, signUpWithPasskey, loading, error } = useAuth();
 const { isInitialized, isLoggedIn: liffLoggedIn, getAccessToken, loginWithLiff: liffLogin, isInLineClient } = useLiff();
 const { withLoading } = useLoading();
 
@@ -181,6 +234,36 @@ const handleLineLogin = async () => {
     }
   }, t('loading.loggingIn'));
 };
+
+// Passkeys: not inside the LINE app (its browser can't, and LINE signs in there)
+const passkeyReady = computed(() => passkeySupported({ inLineClient: isInLineClient.value }));
+const passkeyBusy = ref('');
+const passkeyError = ref('');
+const passkeySignUpOpen = ref(false);
+const passkeyName = ref('');
+
+const runPasskey = async (kind, action) => {
+  passkeyError.value = '';
+  passkeyBusy.value = kind;
+  try {
+    await action();
+    router.push('/lobby');
+  } catch (err) {
+    if (!isPasskeyCancel(err)) {
+      console.error('Passkey error:', err);
+      passkeyError.value = t(authErrorKey(err, kind === 'login' ? 'auth.passkeyLoginFailed' : 'auth.passkeySignUpFailed'));
+    }
+  } finally {
+    passkeyBusy.value = '';
+  }
+};
+
+const handlePasskeyLogin = () => runPasskey('login', loginWithPasskey);
+
+const handlePasskeySignUp = () => runPasskey('signup', () => signUpWithPasskey(
+  passkeyName.value.trim(),
+  defaultPasskeyName(navigator.userAgent),
+));
 
 const handleGuestLogin = async () => {
   await withLoading(async () => {

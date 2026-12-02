@@ -9,7 +9,19 @@ import { onCall, HttpsError, onRequest } from 'firebase-functions/v2/https';
 import { onDocumentUpdated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { FUNCTIONS_REGION } from './utils/config.js';
 import { FIRESTORE_DATABASE_ID } from './utils/db.js';
-import { lineLogin as lineLoginHandler } from './handlers/lineAuth.js';
+import { getAuth } from 'firebase-admin/auth';
+import {
+  lineLogin as lineLoginHandler,
+  linkLineAccount as linkLineAccountHandler,
+} from './handlers/lineAuth.js';
+import {
+  startPasskeyRegistration,
+  finishPasskeyRegistration,
+  startPasskeyLogin,
+  finishPasskeyLogin,
+  listPasskeys as listPasskeysHandler,
+  deletePasskey as deletePasskeyHandler,
+} from './handlers/passkeys.js';
 import {
   handleLineLoginCallback,
   claimLineLoginHandoff as claimLineLoginHandoffHandler,
@@ -107,14 +119,95 @@ export const lineLoginCallback = onRequest(async (req, res) => {
  * custom token once the hand-off is confirmed.
  */
 export const claimLineLoginHandoff = onCall(async (request) => {
-  const { state, codeVerifier } = request.data || {};
+  const { state, codeVerifier, mode } = request.data || {};
   try {
-    return await claimLineLoginHandoffHandler({ state, codeVerifier }, { db: getFirestore() });
+    return await claimLineLoginHandoffHandler(
+      { state, codeVerifier, mode: mode === 'link' ? 'link' : 'login', uid: request.auth?.uid || null },
+      { db: getFirestore() },
+    );
   } catch (error) {
     console.error('Error in claimLineLoginHandoff:', error);
+    if (error instanceof HttpsError) throw error;
     throw new HttpsError('internal', error.message);
   }
 });
+
+/**
+ * Bind a LINE account (LIFF access token) to the signed-in account, so LINE
+ * login opens it (see lineAuth.js).
+ */
+export const linkLineAccount = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication required');
+  try {
+    return await linkLineAccountHandler({
+      uid: request.auth.uid, accessToken: request.data?.accessToken,
+    });
+  } catch (error) {
+    console.error('Error in linkLineAccount:', error);
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError('internal', error.message);
+  }
+});
+
+// ============================================
+// Passkeys (WebAuthn) — see handlers/passkeys.js
+// ============================================
+
+/**
+ * Wrap a passkey handler: pass the caller's origin (passkeys are bound to the
+ * site) and keep HttpsError codes for the app, logging anything else.
+ * @param {string} name Function name for logs
+ * @param {Function} fn (request, origin) → result
+ * @return {Function} onCall handler
+ */
+const passkeyCall = (name, fn) => onCall(async (request) => {
+  try {
+    return await fn(request, request.rawRequest?.headers?.origin);
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    console.error(`Error in ${name}:`, error);
+    throw new HttpsError('internal', error.message);
+  }
+});
+
+const requireUid = (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication required');
+  return request.auth.uid;
+};
+
+export const passkeyRegisterOptions = passkeyCall('passkeyRegisterOptions', (request, origin) =>
+  startPasskeyRegistration(
+    { uid: requireUid(request), origin },
+    { db: getFirestore(), auth: getAuth() },
+  ));
+
+export const passkeyRegisterVerify = passkeyCall('passkeyRegisterVerify', (request, origin) => {
+  const { challengeId, response, name } = request.data || {};
+  return finishPasskeyRegistration(
+    { uid: requireUid(request), origin, challengeId, response, name },
+    { db: getFirestore(), auth: getAuth() },
+  );
+});
+
+export const passkeyLoginOptions = passkeyCall('passkeyLoginOptions', (request, origin) =>
+  startPasskeyLogin({ origin }, { db: getFirestore() }));
+
+export const passkeyLoginVerify = passkeyCall('passkeyLoginVerify', (request, origin) => {
+  const { challengeId, response } = request.data || {};
+  return finishPasskeyLogin(
+    { origin, challengeId, response },
+    { db: getFirestore(), auth: getAuth() },
+  );
+});
+
+export const listPasskeys = passkeyCall('listPasskeys', (request) =>
+  listPasskeysHandler({ uid: requireUid(request) }, { db: getFirestore() }));
+
+export const deletePasskey = passkeyCall('deletePasskey', (request) =>
+  deletePasskeyHandler(
+    { uid: requireUid(request), id: request.data?.id },
+    { db: getFirestore(), auth: getAuth() },
+  ));
 
 /**
  * The app's uncaught errors → one GitHub issue per kind of error (private

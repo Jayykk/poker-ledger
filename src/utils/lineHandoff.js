@@ -10,6 +10,9 @@
  */
 
 const STORAGE_KEY = 'line_login_handoff';
+// Binding LINE from the profile page waits on its own hand-off, so the login
+// page never claims it as a sign-in.
+export const LINK_STORAGE_KEY = 'line_link_handoff';
 const LINE_AUTHORIZE_URL = 'https://access.line.me/oauth2/v2.1/authorize';
 
 // Matches the backend's hand-off lifetime (LINE codes live 10 minutes).
@@ -69,24 +72,48 @@ export async function createHandoff({ channelId, callbackUrl, nowMs = Date.now()
 }
 
 /** Persist the hand-off we are waiting on (state + verifier only). */
-export function savePendingHandoff({ state, codeVerifier, createdAt }, storage = localStorage) {
+export function savePendingHandoff(
+  { state, codeVerifier, createdAt }, storage = localStorage, key = STORAGE_KEY,
+) {
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify({ state, codeVerifier, createdAt }));
+    storage.setItem(key, JSON.stringify({ state, codeVerifier, createdAt }));
   } catch { /* storage unavailable — the in-memory copy still works this session */ }
 }
 
 /** The hand-off still worth claiming, or null (expired ones are discarded). */
-export function loadPendingHandoff(storage = localStorage, nowMs = Date.now()) {
+export function loadPendingHandoff(storage = localStorage, nowMs = Date.now(), key = STORAGE_KEY) {
   try {
-    const saved = JSON.parse(storage.getItem(STORAGE_KEY) || 'null');
+    const saved = JSON.parse(storage.getItem(key) || 'null');
     if (saved?.state && saved?.codeVerifier && nowMs - saved.createdAt < HANDOFF_TTL_MS) return saved;
-    if (saved) storage.removeItem(STORAGE_KEY);
+    if (saved) storage.removeItem(key);
   } catch { /* corrupt or unavailable storage */ }
   return null;
 }
 
-export function clearPendingHandoff(storage = localStorage) {
+export function clearPendingHandoff(storage = localStorage, key = STORAGE_KEY) {
   try {
-    storage.removeItem(STORAGE_KEY);
+    storage.removeItem(key);
   } catch { /* ignore */ }
+}
+
+// Binding LINE in a browser goes through liff.login(), which reloads the app.
+// The intent survives that so app start binds LINE to this account instead of
+// signing in as the LINE account.
+const LINK_INTENT_KEY = 'line_link_intent';
+
+/** Remember that `uid` asked to bind LINE (before liff.login()). */
+export function saveLineLinkIntent(uid, storage = localStorage, nowMs = Date.now()) {
+  try {
+    storage.setItem(LINK_INTENT_KEY, JSON.stringify({ uid, createdAt: nowMs }));
+  } catch { /* storage unavailable — the user taps 綁定 again after the redirect */ }
+}
+
+/** The uid that asked to bind LINE in the last 10 minutes, or null; clears it. */
+export function takeLineLinkIntent(storage = localStorage, nowMs = Date.now()) {
+  try {
+    const saved = JSON.parse(storage.getItem(LINK_INTENT_KEY) || 'null');
+    storage.removeItem(LINK_INTENT_KEY);
+    if (saved?.uid && nowMs - saved.createdAt < HANDOFF_TTL_MS) return saved.uid;
+  } catch { /* corrupt or unavailable storage */ }
+  return null;
 }

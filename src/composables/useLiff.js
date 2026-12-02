@@ -68,10 +68,10 @@ const initLiff = async () => {
 /**
  * Trigger LINE login (redirects in external browser, no-op in LINE client)
  */
-const loginWithLiff = () => {
+const loginWithLiff = (redirectUri) => {
   if (!isInitialized.value) return;
   if (!liff.isLoggedIn()) {
-    liff.login();
+    liff.login(redirectUri ? { redirectUri } : undefined);
   }
 };
 

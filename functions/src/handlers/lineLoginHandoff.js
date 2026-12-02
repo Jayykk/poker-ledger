@@ -22,7 +22,7 @@
  * and are unreachable from clients (denied in firestore.rules).
  */
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
-import { lineLogin } from './lineAuth.js';
+import { lineLogin, linkLineAccount } from './lineAuth.js';
 import { FUNCTIONS_REGION } from '../utils/config.js';
 
 export const HANDOFF_COLLECTION = 'lineLoginHandoffs';
@@ -280,24 +280,31 @@ export async function exchangeLineCode({
 }
 
 /**
- * Claim a hand-off: consume the parked code and sign the user in.
+ * Claim a hand-off: consume the parked code and sign the user in — or, with
+ * mode 'link', bind that LINE account to the signed-in account (`uid`).
  * @param {object} params Parameters
  * @param {string} params.state Hand-off state
  * @param {string} params.codeVerifier PKCE code_verifier
+ * @param {string} [params.mode] 'login' (default) or 'link'
+ * @param {string} [params.uid] Signed-in account (required for 'link')
  * @param {object} deps Dependencies
  * @param {object} deps.db Firestore instance
  * @param {number} [deps.nowMs] Current time in ms
  * @param {Function} [deps.exchange] Code → access token exchanger
  * @param {Function} [deps.login] Access token → { customToken, profile }
+ * @param {Function} [deps.link] ({ uid, accessToken }) → { customToken, profile }
  * @return {Promise<object>} { status } plus customToken/profile when 'ok'
  */
 export async function claimLineLoginHandoff(
-  { state, codeVerifier },
-  { db, nowMs = Date.now(), exchange = exchangeLineCode, login = lineLogin },
+  { state, codeVerifier, mode = 'login', uid = null },
+  {
+    db, nowMs = Date.now(), exchange = exchangeLineCode, login = lineLogin, link = linkLineAccount,
+  },
 ) {
   if (!isValidState(state) || !isValidCodeVerifier(codeVerifier)) {
     throw new Error('Invalid hand-off parameters');
   }
+  if (mode === 'link' && !uid) throw new Error('Sign in before binding LINE');
   const ref = db.collection(HANDOFF_COLLECTION).doc(state);
   const decision = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -310,6 +317,8 @@ export async function claimLineLoginHandoff(
   if (decision.status !== 'ready') return { status: decision.status };
 
   const accessToken = await exchange({ code: decision.code, codeVerifier });
-  const { customToken, profile } = await login(accessToken);
+  const { customToken, profile } = mode === 'link'
+    ? await link({ uid, accessToken })
+    : await login(accessToken);
   return { status: 'ok', customToken, profile };
 }

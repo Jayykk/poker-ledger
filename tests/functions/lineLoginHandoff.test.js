@@ -236,6 +236,23 @@ describe('claimLineLoginHandoff', () => {
     expect(db2.store.has(key)).toBe(false);
   });
 
+  it('binds LINE to the signed-in account in link mode', async () => {
+    const db = fakeDb({ [key]: { code: 'CODE', confirmed: true, expireAt: ts(NOW + 1000) } });
+    const d = { ...deps(db), link: vi.fn(async () => ({ customToken: 'LT', profile: { userId: 'U' } })) };
+    const result = await claimLineLoginHandoff(
+      { state: STATE, codeVerifier: VERIFIER, mode: 'link', uid: 'me' }, d,
+    );
+    expect(result).toEqual({ status: 'ok', customToken: 'LT', profile: { userId: 'U' } });
+    expect(d.link).toHaveBeenCalledWith({ uid: 'me', accessToken: 'AT' });
+    expect(d.login).not.toHaveBeenCalled();
+  });
+
+  it('needs a signed-in account to bind', async () => {
+    await expect(claimLineLoginHandoff(
+      { state: STATE, codeVerifier: VERIFIER, mode: 'link' }, deps(fakeDb()),
+    )).rejects.toThrow(/Sign in/);
+  });
+
   it('rejects malformed parameters', async () => {
     await expect(claimLineLoginHandoff({ state: 'x', codeVerifier: VERIFIER }, deps(fakeDb())))
       .rejects.toThrow(/Invalid/);
