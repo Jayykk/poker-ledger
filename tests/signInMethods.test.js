@@ -110,6 +110,9 @@ describe('passkeys', () => {
     await flushPromises();
     expect(store.addPasskey).toHaveBeenCalledWith(expect.stringMatching(/ · \d{4}\/\d{2}\/\d{2}$/));
     expect(w.find('[data-testid="passkey-list"]').text()).toContain('iPhone · 2026/12/02');
+    // bound now: shown as 已綁定, no more 新增
+    expect(w.find('[data-testid="passkey-add"]').exists()).toBe(false);
+    expect(w.text()).toContain('已綁定');
   });
 
   it('says nothing when the passkey sheet is closed', async () => {

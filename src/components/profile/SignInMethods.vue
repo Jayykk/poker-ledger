@@ -30,7 +30,7 @@
           {{ $t('auth.lineLink') }}
         </BaseButton>
       </template>
-      <span v-else class="text-xs text-gray-500">{{ $t('auth.lineUnavailable') }}</span>
+      <span v-else class="text-xs text-gray-400">{{ $t('auth.lineUnavailable') }}</span>
     </div>
     <div v-if="lineMessage" class="text-rose-400 text-xs text-left mt-1">{{ lineMessage }}</div>
 
@@ -43,8 +43,11 @@
     <!-- Passkeys -->
     <div class="method-row">
       <span class="method-label"><i class="fas fa-fingerprint text-amber-400"></i>{{ $t('auth.passkeys') }}</span>
+      <span v-if="passkeys.length" class="text-xs text-emerald-400">
+        <i class="fas fa-check mr-1"></i>{{ $t('auth.lineLinkedState') }}
+      </span>
       <BaseButton
-        v-if="passkeyReady"
+        v-else-if="passkeyReady && loaded"
         size="sm"
         variant="primary"
         :loading="adding"
@@ -55,9 +58,9 @@
         {{ $t('auth.passkeyAdd') }}
       </BaseButton>
     </div>
-    <p v-if="!passkeyReady" class="text-xs text-gray-500 text-left">{{ $t('auth.passkeyUnsupported') }}</p>
-    <p v-else-if="loaded && !passkeys.length" class="text-xs text-gray-500 text-left">{{ $t('auth.passkeyNone') }}</p>
-    <ul v-if="passkeys.length" class="space-y-2 mt-2" data-testid="passkey-list">
+    <p v-if="!passkeyReady && !passkeys.length" class="text-xs text-gray-400 text-left mt-1">{{ $t('auth.passkeyUnsupported') }}</p>
+    <p v-else-if="loaded && !passkeys.length" class="text-xs text-gray-400 text-left mt-1">{{ $t('auth.passkeyNone') }}</p>
+    <ul v-if="passkeys.length" class="mt-1" data-testid="passkey-list">
       <li v-for="pk in passkeys" :key="pk.id" class="passkey-item">
         <div class="min-w-0 text-left">
           <div class="text-sm text-white truncate">{{ pk.name }}</div>
@@ -254,11 +257,12 @@ watch(() => user.value?.uid, (uid) => {
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
+/* Theme colors go through the theme variables, so ivory flips them too */
 .method-label {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  color: rgb(229 231 235);
+  color: rgb(var(--tw-white));
   font-size: 0.875rem;
 }
 .passkey-item {
@@ -266,8 +270,6 @@ watch(() => user.value?.uid, (uid) => {
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.75rem;
-  background: rgb(15 23 42 / 0.5);
+  padding: 0.375rem 0 0.375rem 1.5rem;
 }
 </style>
