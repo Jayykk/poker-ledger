@@ -166,7 +166,7 @@ import { ref, computed, watch, onUnmounted, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatNumber } from '../../utils/formatters.js';
 import {
-  envelopeSlots, envelopeAmounts, remainingSlots, allTickets, bountyPool, gameBountyPerEntry, slotOfTier,
+  envelopeSlots, envelopeAmounts, remainingSlots, allTickets, pendingTickets, bountyPool, gameBountyPerEntry, slotOfTier,
 } from '../../utils/bounty.js';
 
 const props = defineProps({
@@ -198,7 +198,7 @@ const slots = computed(() => envelopeSlots(bounty.value));
 const amounts = computed(() => envelopeAmounts(bounty.value, pool.value));
 const wallCols = computed(() => Math.min(8, Math.max(3, Math.ceil(Math.sqrt(slots.value.length * 1.6)))));
 const tickets = computed(() => allTickets(players.value));
-const pending = computed(() => tickets.value.filter((tk) => tk.envelope === null || tk.envelope === undefined));
+const pending = computed(() => pendingTickets(players.value));
 // Hide the draw being revealed from the wall / history until it lands
 // Draws not revealed yet — queued, or the one on screen until it lands — stay
 // off the wall and out of the history, or the result shows behind the card

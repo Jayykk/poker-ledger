@@ -121,9 +121,15 @@ export function remainingSlots(bounty, players = []) {
   return envelopeSlots(bounty).filter((s) => !used.has(s.slot));
 }
 
-/** Tickets still waiting for their draw. */
+/**
+ * Tickets still waiting for their draw, in the order they were won (the
+ * knockouts' order, the final draws last) — not the seating order the players
+ * list keeps them in.
+ */
 export const pendingTickets = (players = []) =>
-  allTickets(players).filter((t) => t.envelope === null || t.envelope === undefined);
+  allTickets(players)
+    .filter((t) => t.envelope === null || t.envelope === undefined)
+    .sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
 
 /** Slots not drawn and not reserved by a waiting ticket. */
 export function freeSlotCount(bounty, players = []) {

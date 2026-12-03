@@ -78,6 +78,15 @@ describe('when draws start', () => {
 });
 
 describe('tickets', () => {
+  it('waiting draws come in knockout order, not seating order; final draws last', () => {
+    // Seats a, b, c: c knocked out first, then a; the champion b draws last
+    let players = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    players = addTicket(players, 'a', ['a'], { now: 2000 }).players;
+    players = addTicket(players, 'b', ['b'], { final: true, now: 3000 }).players;
+    players = addTicket(players, 'c', ['c'], { now: 1000 }).players;
+    expect(pendingTickets(players).map((t) => t.holderId)).toEqual(['c', 'a', 'b']);
+  });
+
   it('add, draw, undo draw and remove', () => {
     let players = [{ id: 'a' }, { id: 'b' }];
     const { players: p1, ticket } = addTicket(players, 'b', ['a']);
