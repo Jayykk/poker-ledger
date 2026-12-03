@@ -136,7 +136,7 @@ describe('mystery bounty wiring', () => {
   });
 
   it('knockouts earn a ticket only once the draw phase is on; undo removes it', () => {
-    expect(store).toMatch(/isMysteryBounty\(bounty\) && eliminatorIds\.length[\s\S]*mysteryPhaseActive\(bounty[\s\S]*addTicket\(updatedPlayers, playerId, eliminatorIds\)/);
+    expect(store).toMatch(/isMysteryBounty\(bounty\) && eliminatorIds\.length[\s\S]*mysteryPhaseActive\(bounty[\s\S]*addTicket\(updatedPlayers, playerId, eliminatorIds[,)]/);
     expect(store).toContain('removeTicket(updatedPlayers, tx.restore.mysteryTicket)');
     // KO / PKO math never runs for a mystery game
     expect(store).toContain('perEntry > 0 && isKnockoutBounty(gameData.bounty)');

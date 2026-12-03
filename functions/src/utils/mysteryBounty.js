@@ -19,7 +19,10 @@
 //
 // Tickets live on the `players` array (every seated player may write it):
 //   player.mysteryTickets  [{ id, by: [playerIds], envelope: null | slot,
-//                             final?: true, at }]
+//                             final?: true, at, order? }]
+// `order` is the roster revision (games.rev) of the write that earned it: set
+// in the transaction, so it orders tickets recorded on different devices even
+// when their clocks (`at`) disagree.
 // A knockout's ticket sits on the knocked-out player; a final draw's on the
 // player drawing. `envelope` is a slot index into envelopeSlots().
 
@@ -122,6 +125,15 @@ export function remainingSlots(bounty, players = []) {
 }
 
 /**
+ * Two tickets in the order they were won: by the roster write that earned
+ * them when both have one (`order`), else by the recording device's clock.
+ */
+export function ticketOrder(a, b) {
+  const byWrite = a.order && b.order ? Number(a.order) - Number(b.order) : 0;
+  return byWrite || (Number(a.at) || 0) - (Number(b.at) || 0);
+}
+
+/**
  * Tickets still waiting for their draw, in the order they were won (the
  * knockouts' order, the final draws last) — not the seating order the players
  * list keeps them in.
@@ -129,7 +141,7 @@ export function remainingSlots(bounty, players = []) {
 export const pendingTickets = (players = []) =>
   allTickets(players)
     .filter((t) => t.envelope === null || t.envelope === undefined)
-    .sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
+    .sort(ticketOrder);
 
 /** Slots not drawn and not reserved by a waiting ticket. */
 export function freeSlotCount(bounty, players = []) {
@@ -159,13 +171,14 @@ const ticketId = () => {
 };
 
 /** Add a draw ticket to a player. Returns { players, ticket }. */
-export function addTicket(players, holderId, by, { final = false, now = Date.now() } = {}) {
+export function addTicket(players, holderId, by, { final = false, now = Date.now(), order } = {}) {
   const ticket = {
     id: ticketId(),
     by: [...new Set(by)],
     envelope: null,
     ...(final ? { final: true } : {}),
     at: now,
+    ...(order ? { order } : {}),
   };
   return {
     ticket,
@@ -234,7 +247,7 @@ export function pickRandomSlot(bounty, players, random = Math.random) {
  * @return {{ players: object[], draws: {id: string, slot: number}[] }}
  */
 export function drawAllPending(bounty, players = [], random = Math.random, now = Date.now()) {
-  const waiting = pendingTickets(players).sort((a, b) => (a.at || 0) - (b.at || 0));
+  const waiting = pendingTickets(players);
   let next = players;
   const draws = [];
   for (const ticket of waiting) {

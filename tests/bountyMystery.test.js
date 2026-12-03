@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import {
   suggestEnvelopes,
   envelopeTotalShare,
@@ -85,6 +87,24 @@ describe('tickets', () => {
     players = addTicket(players, 'b', ['b'], { final: true, now: 3000 }).players;
     players = addTicket(players, 'c', ['c'], { now: 1000 }).players;
     expect(pendingTickets(players).map((t) => t.holderId)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('the roster write order beats device clocks that disagree', () => {
+    // a's knockout was recorded first (rev 5) on a phone whose clock runs 3 s
+    // fast; c's second (rev 6) on one that is right
+    let players = [{ id: 'a' }, { id: 'c' }];
+    players = addTicket(players, 'a', ['a'], { now: 5000, order: 5 }).players;
+    players = addTicket(players, 'c', ['c'], { now: 3000, order: 6 }).players;
+    expect(pendingTickets(players).map((t) => t.holderId)).toEqual(['a', 'c']);
+    expect(drawAllPending(MYSTERY, players, () => 0).draws.map((d) => d.id))
+      .toEqual(pendingTickets(players).map((t) => t.id));
+  });
+
+  it('the store stamps each ticket with the revision its transaction writes', () => {
+    const src = readFileSync(resolve(__dirname, '../src/store/modules/game.js'), 'utf8');
+    const stamps = src.match(/addTicket\([^;]*order: \(Number\(gameData\.rev\) \|\| 0\) \+ 1/g) || [];
+    expect(stamps).toHaveLength(2);
+    expect(src).toContain('const rev = (Number(data.rev) || 0) + 1;');
   });
 
   it('add, draw, undo draw and remove', () => {
