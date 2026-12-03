@@ -219,6 +219,9 @@ describe('service worker', () => {
     expect(main).toContain("event.data?.type === 'PUSH_NAVIGATE'");
     expect(main).toMatch(/const goToPushPage = [\s\S]*router\.push\(path\)\.then\(/);
     expect(main).toContain("goToPushPage(path, 'message')");
+    // only this tap's copy is cleared (a newer tap's stays for its hand-off)
+    expect(main).toContain("clearPendingPushTap(event.data.at)");
+    expect(main).not.toContain("takePendingPushPath().catch");
     expect(main).toContain("lookForPushPath((path) => goToPushPage(path, 'look')");
     expect(main).toContain('navigator.serviceWorker.startMessages()');
     expect(main).toMatch(/const pushPath = await takePendingPushPath\(\)/);

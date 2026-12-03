@@ -13,7 +13,7 @@ import { applyFxLite, isFxLite } from './utils/fx.js';
 import { reportError, installHandledErrorReporting } from './utils/errorReport.js';
 import { STORAGE_KEYS as THEME_STORAGE_KEYS } from './utils/constants.js';
 import {
-  takePendingPushPath, takePendingPushTap, lookForPushPath, claimPushTap,
+  takePendingPushPath, takePendingPushTap, clearPendingPushTap, lookForPushPath, claimPushTap,
 } from './utils/pushNav.js';
 import { notePushEvent, flushPushTapLogs, PUSH_LOG_SETTLE_MS } from './utils/pushTapLog.js';
 
@@ -318,13 +318,16 @@ import { logger } from "./utils/logger.js";
       const path = event.data?.type === 'PUSH_NAVIGATE' ? String(event.data.path || '') : '';
       if (!path.startsWith('/')) return;
       notePushEvent('message', { path, tapAt: Number(event.data.at) || 0, vis: document.visibilityState });
-      // Handled here: the copy sw.js also left must not move the app again later
-      takePendingPushPath().catch(() => {});
-      if (!claimPushTap(event.data.at)) {
-        notePushEvent('stale', { path });
-        return;
-      }
-      goToPushPage(path, 'message');
+      // Handled here: the copy sw.js also left for this tap must not move the
+      // app again later. A newer tap's copy is left alone, and this older
+      // message moves nothing (that tap's own hand-off will)
+      clearPendingPushTap(event.data.at).catch(() => false).then((newerWaiting) => {
+        if (newerWaiting || !claimPushTap(event.data.at)) {
+          notePushEvent('stale', { path });
+          return;
+        }
+        goToPushPage(path, 'message');
+      });
     });
     // addEventListener (unlike onmessage) leaves the sw's messages queued
     // until the page has loaded in some browsers: deliver them from now on

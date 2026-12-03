@@ -38,6 +38,31 @@ export async function takePendingPushTap({ now = Date.now(), cacheStorage = glob
   }
 }
 
+/**
+ * For the sw's message about tap `at`: clears the copy that tap left (or an
+ * older one it replaces), never a newer tap's — that one stays for its own
+ * message, a look, or sw.js's fallback.
+ *
+ * @param {number} at The message's tap time.
+ * @param {{cacheStorage?: CacheStorage}} [o] For tests.
+ * @return {Promise<boolean>} Whether a newer tap is waiting (this message is stale).
+ */
+export async function clearPendingPushTap(at, { cacheStorage = globalThis.caches } = {}) {
+  const t = Number(at) || 0;
+  if (!cacheStorage || !t) return false;
+  try {
+    const cache = await cacheStorage.open(PUSH_NAV_CACHE);
+    const res = await cache.match(keyUrl());
+    if (!res) return false;
+    const left = Number((await res.json()).at) || 0;
+    if (left > t) return true;
+    await cache.delete(keyUrl());
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /** Just the page of takePendingPushTap(). */
 export const takePendingPushPath = async (o) => (await takePendingPushTap(o))?.path || null;
 

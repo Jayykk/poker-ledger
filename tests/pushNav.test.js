@@ -7,7 +7,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import {
   PUSH_NAV_CACHE, PUSH_NAV_KEY, PUSH_NAV_MAX_AGE_MS, PUSH_NAV_RETRY_MS, takePendingPushPath, lookForPushPath,
-  claimPushTap,
+  claimPushTap, clearPendingPushTap,
 } from '../src/utils/pushNav.js';
 
 // Cache Storage as the page sees it: keys resolved against the page's origin
@@ -37,6 +37,21 @@ describe('takePendingPushPath', () => {
     await leave(cs, { path: '/mystery-draw/g1', at: 1000 });
     expect(await takePendingPushPath({ now: 2000, cacheStorage: cs })).toBe('/mystery-draw/g1');
     expect(await takePendingPushPath({ now: 2000, cacheStorage: cs })).toBe(null);
+  });
+
+  it('a message clears only its own tap copy, never a newer tap copy', async () => {
+    const cs = fakeCaches();
+    await leave(cs, { path: '/session/s2', at: 2000 });
+    // the older tap's message arrives late: tap 2 stays, and this one is stale
+    expect(await clearPendingPushTap(1000, { cacheStorage: cs })).toBe(true);
+    expect(await takePendingPushPath({ now: 3000, cacheStorage: cs })).toBe('/session/s2');
+    // its own message clears it
+    await leave(cs, { path: '/session/s2', at: 2000 });
+    expect(await clearPendingPushTap(2000, { cacheStorage: cs })).toBe(false);
+    expect(await takePendingPushPath({ now: 3000, cacheStorage: cs })).toBe(null);
+    // nothing left, or no Cache Storage: not stale
+    expect(await clearPendingPushTap(2000, { cacheStorage: cs })).toBe(false);
+    expect(await clearPendingPushTap(2000, { cacheStorage: undefined })).toBe(false);
   });
 
   it('a stale tap, a bad path or no Cache Storage moves nothing', async () => {
