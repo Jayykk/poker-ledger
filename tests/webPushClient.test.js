@@ -61,7 +61,7 @@ describe('推播通知 toggle', () => {
 
 describe('service worker', () => {
   // Run public/sw.js against a fake worker scope and collect its listeners
-  function loadWorker({ windows = [], failReads = false } = {}) {
+  function loadWorker({ windows = [], failReads = false, failSave = false } = {}) {
     const listeners = {};
     const shown = [];
     const opened = [];
@@ -83,7 +83,10 @@ describe('service worker', () => {
     const kept = {};
     const caches = {
       open: async (name) => ({
-        put: async (key, res) => { kept[`${name} ${key}`] = await res.json(); },
+        put: async (key, res) => {
+          if (failSave && String(key).endsWith('__push_pending')) throw new Error('quota');
+          kept[`${name} ${key}`] = await res.json();
+        },
         match: async (key) => {
           if (failReads) throw new Error('Cache Storage unavailable');
           const body = kept[`${name} ${key}`];
@@ -200,6 +203,15 @@ describe('service worker', () => {
     const w = loadWorker({ windows: [win], failReads: true });
     await w.fire('notificationclick', { notification: { close: () => {}, data: { url: '/mystery-draw/g1' } } });
     expect(win.navigate).toHaveBeenCalledWith('https://example.test/poker-ledger/?__path=mystery-draw%2Fg1');
+  });
+
+  it('when the page could not be saved, an open app is sent to it right away', async () => {
+    const win = appWindow();
+    const w = loadWorker({ windows: [win], failSave: true });
+    await w.fire('notificationclick', { notification: { close: () => {}, data: { url: '/mystery-draw/g1' } } });
+    expect(win.postMessage).toHaveBeenCalled();
+    expect(win.navigate).toHaveBeenCalledWith('https://example.test/poker-ledger/?__path=mystery-draw%2Fg1');
+    expect(w.steps()).toEqual(['click', 'message', 'focus', 'unsaved', 'navigate']);
   });
 
   it('the app follows PUSH_NAVIGATE with its router, and takes a left page on start and on coming back', () => {

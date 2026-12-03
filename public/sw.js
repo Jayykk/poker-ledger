@@ -211,13 +211,16 @@ self.addEventListener('notificationclick', (event) => {
     // Taken (main.js clears it on either hand-off) = the app moved. Still there
     // after a while = neither landed (iOS often drops the message to an app it
     // brings back): load the push's page in that window, the way a cold start
-    // does, or failing that open one.
-    if (!kept) return logChain;
-    if (await takenWithin(key, at, PUSH_TAKE_WAIT_MS)) {
+    // does, or failing that open one. Not saved at all: nothing can confirm
+    // the app moved (and it has nothing to look for), so load it right away.
+    if (!kept) {
+      log('unsaved');
+    } else if (await takenWithin(key, at, PUSH_TAKE_WAIT_MS)) {
       log('taken');
       return logChain;
+    } else {
+      log('not-taken');
     }
-    log('not-taken');
     try {
       await open.navigate(target);
       log('navigate');
