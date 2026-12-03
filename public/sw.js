@@ -8,7 +8,9 @@ const PUSH_NAV_KEY = '__push_pending';
 // How long an open app gets to take a tapped push's page before sw.js loads it
 const PUSH_TAKE_WAIT_MS = 4000;
 // Each tap's timeline, for the app to upload (src/utils/pushTapLog.js): which
-// windows there were, what was sent, whether the app took the page in time
+// windows there were, what was sent, whether the app took the page in time.
+// One entry per tap (…__push_log/<tap time>): the app clearing a settled tap
+// never touches one the sw is still writing
 const PUSH_LOG_KEY = '__push_log';
 const PUSH_LOG_KEEP = 5;
 const PUSH_LOG_MAX_EVENTS = 40;
@@ -20,18 +22,20 @@ function logTap(at, path, e, d) {
   logChain = logChain.then(async () => {
     try {
       const cache = await caches.open(PUSH_NAV_CACHE);
-      const key = `${self.registration.scope}${PUSH_LOG_KEY}`;
-      const res = await cache.match(key);
-      const taps = res ? await res.json() : [];
-      let tap = taps.find((x) => x.at === at);
-      if (!tap) {
-        tap = { at, path, events: [] };
-        taps.push(tap);
+      const prefix = `${self.registration.scope}${PUSH_LOG_KEY}/`;
+      const res = await cache.match(prefix + at);
+      const tap = res ? await res.json() : { at, path, events: [] };
+      if (!res) {
+        // A new tap: keep only the newest few the app has not uploaded yet
+        const older = (await cache.keys()).map((r) => r.url).filter((u) => u.startsWith(prefix))
+          .sort((a, b) => Number(a.slice(prefix.length)) - Number(b.slice(prefix.length)));
+        await Promise.all(older.slice(0, Math.max(0, older.length - (PUSH_LOG_KEEP - 1)))
+          .map((u) => cache.delete(u)));
       }
       if (tap.events.length < PUSH_LOG_MAX_EVENTS) {
         tap.events.push({ t: Date.now() - at, e, ...(d ? { d } : {}) });
       }
-      await cache.put(key, new Response(JSON.stringify(taps.slice(-PUSH_LOG_KEEP)),
+      await cache.put(prefix + at, new Response(JSON.stringify(tap),
         { headers: { 'Content-Type': 'application/json' } }));
     } catch {
       // the line is lost; the tap goes on

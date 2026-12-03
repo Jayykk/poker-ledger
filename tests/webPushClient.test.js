@@ -92,14 +92,20 @@ describe('service worker', () => {
           const body = kept[`${name} ${key}`];
           return body ? new Response(JSON.stringify(body)) : undefined;
         },
+        keys: async () => Object.keys(kept).filter((k) => k.startsWith(`${name} `))
+          .map((k) => ({ url: k.slice(name.length + 1) })),
+        delete: async (key) => delete kept[`${name} ${key}`],
       }),
     };
     // The app taking the page (pushNav.js deletes it)
     const PENDING = 'poker-push-nav https://example.test/poker-ledger/__push_pending';
     const take = () => { delete kept[PENDING]; };
-    // The tap's timeline sw.js leaves for the app to upload (pushTapLog.js)
-    const steps = () => (kept['poker-push-nav https://example.test/poker-ledger/__push_log'] || [])
-      .flatMap((tap) => tap.events.map((x) => x.e));
+    // The taps' timelines sw.js leaves for the app to upload (pushTapLog.js),
+    // one entry per tap
+    const taps = () => Object.keys(kept).sort()
+      .filter((k) => k.startsWith('poker-push-nav https://example.test/poker-ledger/__push_log/'))
+      .map((k) => kept[k]);
+    const steps = () => taps().flatMap((tap) => tap.events.map((x) => x.e));
     // A clock the worker's waits move on, so 4 s of waiting takes no real time
     let clock = 1_000_000;
     const FakeDate = { now: () => clock };
@@ -111,7 +117,8 @@ describe('service worker', () => {
       listeners[type]({ ...event, waitUntil: (p) => waits.push(p) });
       await Promise.all(waits);
     };
-    return { fire, shown, opened, kept, take, steps, PENDING };
+    const advance = (ms) => { clock += ms; };
+    return { fire, shown, opened, kept, take, taps, steps, advance, PENDING };
   }
 
   it('a push shows its title and body, tagged, with its page', async () => {
@@ -170,7 +177,7 @@ describe('service worker', () => {
     expect(win.navigate).toHaveBeenCalledWith('https://example.test/poker-ledger/?__path=mystery-draw%2Fg1');
     expect(w.opened).toEqual([]);
     expect(w.steps()).toEqual(['click', 'message', 'focus', 'not-taken', 'navigate']);
-    const tap = w.kept['poker-push-nav https://example.test/poker-ledger/__push_log'][0];
+    const [tap] = w.taps();
     expect(tap.path).toBe('/mystery-draw/g1');
     expect(tap.events[0].d).toEqual({ kept: true, windows: [{ focused: false, visibility: '' }] });
     expect(tap.events.find((x) => x.e === 'not-taken').t).toBeGreaterThanOrEqual(4000);
@@ -186,6 +193,16 @@ describe('service worker', () => {
     expect(win.postMessage).toHaveBeenCalled();
     expect(w.opened).toEqual(['https://example.test/poker-ledger/?__path=session%2Fs1']);
     expect(w.steps()).toEqual(['click', 'message', 'focus-failed', 'not-taken', 'navigate-failed', 'openWindow']);
+  });
+
+  it('each tap keeps its own timeline, and only the newest few are kept', async () => {
+    const w = loadWorker();
+    for (let i = 0; i < 7; i += 1) {
+      await w.fire('notificationclick', { notification: { close: () => {}, data: { url: `/session/s${i}` } } });
+      w.advance(1000);
+    }
+    expect(w.taps().map((x) => x.path)).toEqual(['/session/s2', '/session/s3', '/session/s4', '/session/s5', '/session/s6']);
+    expect(w.taps().every((x) => x.events.map((e) => e.e).join() === 'click,openWindow')).toBe(true);
   });
 
   it('the window in front gets the tap, not another of the app\'s windows', async () => {

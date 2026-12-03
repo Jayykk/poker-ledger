@@ -2,7 +2,8 @@
 // (app closed / in the background / in front, iPhone / Android) before
 // designing more around them.
 //
-// public/sw.js keeps each tap's own timeline in Cache Storage (PUSH_LOG_KEY);
+// public/sw.js keeps each tap's own timeline in Cache Storage, one entry per
+// tap (PUSH_LOG_KEY/<tap time>, so neither side overwrites the other's writes);
 // the page notes its side here (message received, coming back to the front,
 // each look for the saved page, where it went). Once a tap has settled, the
 // two are uploaded together as one pushTapLogs doc (only the admin SDK reads
@@ -24,7 +25,8 @@ const NOTES_MAX = 60;
 // Survives the reload sw.js may cause (it loads the page in the same tab)
 const NOTES_STORAGE = 'poker.pushTapNotes';
 
-const keyUrl = () => `${import.meta.env.BASE_URL || '/'}${PUSH_LOG_KEY}`;
+// Pathname prefix of the taps' entries: <base>__push_log/<tap time>
+const tapPrefix = () => `${import.meta.env.BASE_URL || '/'}${PUSH_LOG_KEY}/`;
 
 function readNotes() {
   try {
@@ -85,20 +87,18 @@ export async function flushPushTapLogs({
   if (!uid || !cacheStorage) return 0;
   try {
     const cache = await cacheStorage.open(PUSH_NAV_CACHE);
-    const res = await cache.match(keyUrl());
-    if (!res) return 0;
-    const taps = await res.json();
-    const ready = taps.filter((x) => now - x.at >= PUSH_LOG_SETTLE_MS);
-    if (!ready.length) return 0;
-    const rest = taps.filter((x) => now - x.at < PUSH_LOG_SETTLE_MS);
-    if (rest.length) {
-      await cache.put(keyUrl(), new Response(JSON.stringify(rest), { headers: { 'Content-Type': 'application/json' } }));
-    } else {
-      await cache.delete(keyUrl());
-    }
+    const prefix = tapPrefix();
     let sent = 0;
-    for (const tap of ready) {
+    for (const req of await cache.keys()) {
+      const { pathname } = new URL(req.url);
+      if (!pathname.startsWith(prefix)) continue;
+      // still settling (sw.js may still be writing it): the next flush
+      if (!(now - Number(pathname.slice(prefix.length)) >= PUSH_LOG_SETTLE_MS)) continue;
       try {
+        const res = await cache.match(req);
+        if (!res) continue;
+        const tap = await res.json();
+        await cache.delete(req);
         await save({
           uid,
           tapAt: tap.at,

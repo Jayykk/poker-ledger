@@ -20,18 +20,23 @@ function fakeCaches() {
       const m = stores.get(name);
       return {
         async put(k, res) { m.set(norm(k), res); },
-        async match(k) { return m.get(norm(k))?.clone(); },
-        async delete(k) { return m.delete(norm(k)); },
+        async match(k) { return m.get(norm(k.url || k))?.clone(); },
+        async delete(k) { return m.delete(norm(k.url || k)); },
+        async keys() { return [...m.keys()].map((url) => ({ url })); },
       };
     },
   };
 }
 
-const KEY = `https://host.example/${PUSH_LOG_KEY}`;
-const swKept = async (cs, taps) => (await cs.open(PUSH_NAV_CACHE)).put(KEY, new Response(JSON.stringify(taps)));
+// What public/sw.js keeps: one entry per tap, <base>__push_log/<tap time>
+const KEY = (at) => `https://host.example/${PUSH_LOG_KEY}/${at}`;
+const swKept = async (cs, taps) => {
+  const cache = await cs.open(PUSH_NAV_CACHE);
+  for (const tap of taps) await cache.put(KEY(tap.at), new Response(JSON.stringify(tap)));
+};
 const swLeft = async (cs) => {
-  const res = await (await cs.open(PUSH_NAV_CACHE)).match(KEY);
-  return res ? res.json() : null;
+  const left = [...(cs.stores.get(PUSH_NAV_CACHE)?.values() || [])];
+  return left.length ? Promise.all(left.map((res) => res.clone().json())) : null;
 };
 const env = { ua: 'test-ua', standalone: true };
 
@@ -74,6 +79,15 @@ describe('flushPushTapLogs', () => {
     });
     // the tap still settling stays for the next flush
     expect((await swLeft(cs)).map((x) => x.path)).toEqual(['/session/s1']);
+  });
+
+  it('a tap sw.js writes while the page uploads is kept for the next flush', async () => {
+    const cs = fakeCaches();
+    await swKept(cs, [{ at: 1, path: '/a', events: [{ t: 0, e: 'click' }] }]);
+    const newer = { at: 2e9, path: '/b', events: [{ t: 0, e: 'click' }] };
+    const save = vi.fn(async () => swKept(cs, [newer]));
+    expect(await flushPushTapLogs({ uid: 'me', save, now: 1e9, cacheStorage: cs, notes: [], env })).toBe(1);
+    expect(await swLeft(cs)).toEqual([newer]);
   });
 
   it('signed out: nothing goes up and the taps stay', async () => {
