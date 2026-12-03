@@ -19,7 +19,10 @@
 //
 // Tickets live on the `players` array (every seated player may write it):
 //   player.mysteryTickets  [{ id, by: [playerIds], envelope: null | slot,
-//                             final?: true, at }]
+//                             final?: true, at, order? }]
+// `order` is the roster revision (games.rev) of the write that earned it: set
+// in the transaction, so it orders tickets recorded on different devices even
+// when their clocks (`at`) disagree.
 // A knockout's ticket sits on the knocked-out player; a final draw's on the
 // player drawing. `envelope` is a slot index into envelopeSlots().
 
@@ -121,9 +124,38 @@ export function remainingSlots(bounty, players = []) {
   return envelopeSlots(bounty).filter((s) => !used.has(s.slot));
 }
 
-/** Tickets still waiting for their draw. */
+/**
+ * Tickets in the order they were won. Tickets with the roster write that
+ * earned them (`order`) keep that order whatever the devices' clocks say;
+ * tickets without one (made before `order`, or by an app not yet updated)
+ * only have their device's clock (`at`), so the two runs are merged by `at`.
+ * One merge, not a pairwise compare, so the result is always one order.
+ */
+export function inWonOrder(tickets = []) {
+  const at = (t) => Number(t.at) || 0;
+  const byWrite = tickets.filter((t) => t.order)
+    .sort((a, b) => Number(a.order) - Number(b.order) || at(a) - at(b));
+  const byClock = tickets.filter((t) => !t.order).sort((a, b) => at(a) - at(b));
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (i < byWrite.length || j < byClock.length) {
+    if (j >= byClock.length || (i < byWrite.length && at(byWrite[i]) < at(byClock[j]))) {
+      out.push(byWrite[i++]);
+    } else {
+      out.push(byClock[j++]);
+    }
+  }
+  return out;
+}
+
+/**
+ * Tickets still waiting for their draw, in the order they were won (the
+ * knockouts' order, the final draws last) — not the seating order the players
+ * list keeps them in.
+ */
 export const pendingTickets = (players = []) =>
-  allTickets(players).filter((t) => t.envelope === null || t.envelope === undefined);
+  inWonOrder(allTickets(players).filter((t) => t.envelope === null || t.envelope === undefined));
 
 /** Slots not drawn and not reserved by a waiting ticket. */
 export function freeSlotCount(bounty, players = []) {
@@ -153,13 +185,14 @@ const ticketId = () => {
 };
 
 /** Add a draw ticket to a player. Returns { players, ticket }. */
-export function addTicket(players, holderId, by, { final = false, now = Date.now() } = {}) {
+export function addTicket(players, holderId, by, { final = false, now = Date.now(), order } = {}) {
   const ticket = {
     id: ticketId(),
     by: [...new Set(by)],
     envelope: null,
     ...(final ? { final: true } : {}),
     at: now,
+    ...(order ? { order } : {}),
   };
   return {
     ticket,
@@ -228,7 +261,7 @@ export function pickRandomSlot(bounty, players, random = Math.random) {
  * @return {{ players: object[], draws: {id: string, slot: number}[] }}
  */
 export function drawAllPending(bounty, players = [], random = Math.random, now = Date.now()) {
-  const waiting = pendingTickets(players).sort((a, b) => (a.at || 0) - (b.at || 0));
+  const waiting = pendingTickets(players);
   let next = players;
   const draws = [];
   for (const ticket of waiting) {

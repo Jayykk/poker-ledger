@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import {
   suggestEnvelopes,
   envelopeTotalShare,
@@ -78,6 +80,47 @@ describe('when draws start', () => {
 });
 
 describe('tickets', () => {
+  it('waiting draws come in knockout order, not seating order; final draws last', () => {
+    // Seats a, b, c: c knocked out first, then a; the champion b draws last
+    let players = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    players = addTicket(players, 'a', ['a'], { now: 2000 }).players;
+    players = addTicket(players, 'b', ['b'], { final: true, now: 3000 }).players;
+    players = addTicket(players, 'c', ['c'], { now: 1000 }).players;
+    expect(pendingTickets(players).map((t) => t.holderId)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('the roster write order beats device clocks that disagree', () => {
+    // a's knockout was recorded first (rev 5) on a phone whose clock runs 3 s
+    // fast; c's second (rev 6) on one that is right
+    let players = [{ id: 'a' }, { id: 'c' }];
+    players = addTicket(players, 'a', ['a'], { now: 5000, order: 5 }).players;
+    players = addTicket(players, 'c', ['c'], { now: 3000, order: 6 }).players;
+    expect(pendingTickets(players).map((t) => t.holderId)).toEqual(['a', 'c']);
+    expect(drawAllPending(MYSTERY, players, () => 0).draws.map((d) => d.id))
+      .toEqual(pendingTickets(players).map((t) => t.id));
+  });
+
+  it('old tickets without a write order mix in as one order, whatever the seating', () => {
+    // A pairwise compare would loop here: L < A by clock, A < C by write
+    // order, C < L by clock — so the list depended on the seating order
+    const tickets = [
+      { id: 'A', by: ['a'], envelope: null, at: 5000, order: 5 },
+      { id: 'C', by: ['c'], envelope: null, at: 3000, order: 6 },
+      { id: 'L', by: ['l'], envelope: null, at: 4000 },
+    ];
+    const seatings = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    const orders = seatings.map((s) => pendingTickets(s.map((k, i) => ({ id: `p${i}`, mysteryTickets: [tickets[k]] })))
+      .map((t) => t.id).join(''));
+    expect(new Set(orders)).toEqual(new Set(['LAC']));
+  });
+
+  it('the store stamps each ticket with the revision its transaction writes', () => {
+    const src = readFileSync(resolve(__dirname, '../src/store/modules/game.js'), 'utf8');
+    const stamps = src.match(/addTicket\([^;]*order: \(Number\(gameData\.rev\) \|\| 0\) \+ 1/g) || [];
+    expect(stamps).toHaveLength(2);
+    expect(src).toContain('const rev = (Number(data.rev) || 0) + 1;');
+  });
+
   it('add, draw, undo draw and remove', () => {
     let players = [{ id: 'a' }, { id: 'b' }];
     const { players: p1, ticket } = addTicket(players, 'b', ['a']);

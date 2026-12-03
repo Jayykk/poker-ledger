@@ -170,7 +170,7 @@ import MysteryPhoneReveal from '../components/tournament/MysteryPhoneReveal.vue'
 import { useAuthStore } from '../store/modules/auth.js';
 import { formatNumber } from '../utils/formatters.js';
 import {
-  envelopeSlots, envelopeAmounts, envelopeTotalShare, remainingSlots, allTickets, freeSlotCount,
+  envelopeSlots, envelopeAmounts, envelopeTotalShare, remainingSlots, allTickets, pendingTickets, freeSlotCount,
   gameBountyPerEntry, bountyPool, mysteryPhaseActive, slotOfTier, canDrawTicket, isTvOn,
 } from '../utils/bounty.js';
 
@@ -214,7 +214,7 @@ const slots = computed(() => envelopeSlots(bounty.value));
 const amounts = computed(() => envelopeAmounts(bounty.value, pool.value));
 const remaining = computed(() => remainingSlots(bounty.value, players.value));
 const tickets = computed(() => allTickets(players.value));
-const pending = computed(() => tickets.value.filter((tk) => tk.envelope === null || tk.envelope === undefined));
+const pending = computed(() => pendingTickets(players.value));
 const drawn = computed(() => tickets.value
   .filter((tk) => tk.envelope !== null && tk.envelope !== undefined)
   .sort((a, b) => (b.at || 0) - (a.at || 0)));

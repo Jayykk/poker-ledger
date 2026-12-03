@@ -909,7 +909,9 @@ export const useGameStore = defineStore('game', () => {
             level: getEffectiveTournamentLevel(cfg.levels || [], sessionData?.state?.currentLevelIndex ?? 0),
           });
           if (active && freeSlotCount(bounty, players) > 0) {
-            const added = addTicket(updatedPlayers, playerId, eliminatorIds);
+            const added = addTicket(updatedPlayers, playerId, eliminatorIds, {
+              order: (Number(gameData.rev) || 0) + 1, // this write's roster revision
+            });
             updatedPlayers = added.players;
             mysteryTicket = added.ticket.id;
           }
@@ -1267,7 +1269,7 @@ export const useGameStore = defineStore('game', () => {
         for (const p of players.filter((x) => !x.eliminated)) {
           if (free <= 0) break;
           if ((p.mysteryTickets || []).some((t) => t.final)) continue;
-          next = addTicket(next, p.id, [p.id], { final: true }).players;
+          next = addTicket(next, p.id, [p.id], { final: true, order: (Number(gameData.rev) || 0) + 1 }).players;
           free -= 1;
         }
         return { players: next };
