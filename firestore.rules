@@ -467,5 +467,24 @@ service cloud.firestore {
     match /clientErrors/{id} {
       allow read, write: if false;
     }
+
+    // 推播點擊紀錄 (src/utils/pushTapLog.js): a device files its own taps'
+    // timelines (sw + page) to compare how taps travel. Write-once, never read
+    // by the app (the admin SDK reads them); a TTL policy on expireAt (≤ 31
+    // days out) deletes them.
+    match /pushTapLogs/{logId} {
+      allow create: if isAuthenticated()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(
+          ['uid', 'at', 'expireAt', 'tapAt', 'path', 'ua', 'standalone', 'sw', 'page'])
+        && request.resource.data.at == request.time
+        && request.resource.data.expireAt is timestamp
+        && request.resource.data.expireAt <= request.time + duration.value(31, 'd')
+        && request.resource.data.path is string && request.resource.data.path.size() <= 300
+        && request.resource.data.ua is string && request.resource.data.ua.size() <= 300
+        && request.resource.data.sw is list && request.resource.data.sw.size() <= 40
+        && request.resource.data.page is list && request.resource.data.page.size() <= 60;
+      allow read, update, delete: if false;
+    }
   }
 }

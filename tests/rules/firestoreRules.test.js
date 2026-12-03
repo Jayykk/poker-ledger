@@ -18,7 +18,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, getDocs, setDoc, updateDoc, addDoc, deleteDoc,
-  collection, collectionGroup, query, where,
+  collection, collectionGroup, query, where, serverTimestamp, Timestamp,
 } from 'firebase/firestore';
 
 let testEnv;
@@ -732,5 +732,41 @@ describe('users / friends / invitations', () => {
     await assertSucceeds(getDoc(doc(adminDb(), 'admins', ADMIN)));
     await assertFails(getDoc(doc(bobDb(), 'admins', ADMIN)));
     await assertFails(setDoc(doc(bobDb(), 'admins', BOB), { role: 'admin' }));
+  });
+});
+
+describe('pushTapLogs (推播點擊紀錄)', () => {
+  const log = (uid, extra = {}) => ({
+    uid,
+    at: serverTimestamp(),
+    expireAt: Timestamp.fromMillis(Date.now() + 30 * 24 * 3600 * 1000),
+    tapAt: 1,
+    path: '/mystery-draw/g1',
+    ua: 'test',
+    standalone: true,
+    sw: [{ t: 0, e: 'click' }],
+    page: [{ t: 120, e: 'message' }],
+    ...extra,
+  });
+
+  it('a signed-in device files its own tap log, write-once', async () => {
+    await assertSucceeds(addDoc(collection(bobDb(), 'pushTapLogs'), log(BOB)));
+    await assertSucceeds(setDoc(doc(bobDb(), 'pushTapLogs', 'b1'), log(BOB)));
+    await assertFails(updateDoc(doc(bobDb(), 'pushTapLogs', 'b1'), { path: '/x' }));
+    await assertFails(deleteDoc(doc(bobDb(), 'pushTapLogs', 'b1')));
+  });
+
+  it('nobody files for someone else, adds fields, or keeps it past a month', async () => {
+    await assertFails(addDoc(collection(bobDb(), 'pushTapLogs'), log(ALICE)));
+    await assertFails(addDoc(collection(anonDb(), 'pushTapLogs'), log(BOB)));
+    await assertFails(addDoc(collection(bobDb(), 'pushTapLogs'), log(BOB, { extra: 1 })));
+    await assertFails(addDoc(collection(bobDb(), 'pushTapLogs'),
+      log(BOB, { expireAt: Timestamp.fromMillis(Date.now() + 60 * 24 * 3600 * 1000) })));
+  });
+
+  it('the app cannot read the logs back', async () => {
+    await assertSucceeds(setDoc(doc(bobDb(), 'pushTapLogs', 'b2'), log(BOB)));
+    await assertFails(getDoc(doc(bobDb(), 'pushTapLogs', 'b2')));
+    await assertFails(getDocs(collection(bobDb(), 'pushTapLogs')));
   });
 });

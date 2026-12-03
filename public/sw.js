@@ -7,6 +7,38 @@ const PUSH_NAV_CACHE = 'poker-push-nav';
 const PUSH_NAV_KEY = '__push_pending';
 // How long an open app gets to take a tapped push's page before sw.js loads it
 const PUSH_TAKE_WAIT_MS = 4000;
+// Each tap's timeline, for the app to upload (src/utils/pushTapLog.js): which
+// windows there were, what was sent, whether the app took the page in time
+const PUSH_LOG_KEY = '__push_log';
+const PUSH_LOG_KEEP = 5;
+const PUSH_LOG_MAX_EVENTS = 40;
+let logChain = Promise.resolve();
+
+// One step of a tap: {t: ms since the tap, e: what, d?: details}. Never in the
+// way: a failure only loses the line.
+function logTap(at, path, e, d) {
+  logChain = logChain.then(async () => {
+    try {
+      const cache = await caches.open(PUSH_NAV_CACHE);
+      const key = `${self.registration.scope}${PUSH_LOG_KEY}`;
+      const res = await cache.match(key);
+      const taps = res ? await res.json() : [];
+      let tap = taps.find((x) => x.at === at);
+      if (!tap) {
+        tap = { at, path, events: [] };
+        taps.push(tap);
+      }
+      if (tap.events.length < PUSH_LOG_MAX_EVENTS) {
+        tap.events.push({ t: Date.now() - at, e, ...(d ? { d } : {}) });
+      }
+      await cache.put(key, new Response(JSON.stringify(taps.slice(-PUSH_LOG_KEEP)),
+        { headers: { 'Content-Type': 'application/json' } }));
+    } catch {
+      // the line is lost; the tap goes on
+    }
+  });
+  return logChain;
+}
 
 // Whether the app took this tap's page (or a newer tap replaced it) in time.
 // A read that fails confirms nothing: keep looking, and load the page in the
@@ -144,6 +176,7 @@ self.addEventListener('notificationclick', (event) => {
   const target = `${self.registration.scope}?__path=${encodeURIComponent(path.slice(1))}`;
   const key = `${self.registration.scope}${PUSH_NAV_KEY}`;
   const at = Date.now();
+  const log = (e, d) => logTap(at, path, e, d);
   event.waitUntil((async () => {
     // Left for the app too, which takes it on start and whenever it comes back
     // to the front: iOS can bring back a window that never got the message
@@ -161,21 +194,38 @@ self.addEventListener('notificationclick', (event) => {
       .filter((c) => c.url.startsWith(self.registration.scope));
     const open = windows.find((c) => c.focused)
       || windows.find((c) => c.visibilityState === 'visible') || windows[0];
-    if (!open) return self.clients.openWindow(target);
+    log('click', {
+      kept,
+      windows: windows.map((c) => ({ focused: !!c.focused, visibility: c.visibilityState || '' })),
+    });
+    if (!open) {
+      log('openWindow');
+      await self.clients.openWindow(target).catch((err) => log('openWindow-failed', { error: String(err) }));
+      return logChain;
+    }
     // The app moves itself (main.js, PUSH_NAVIGATE): no reload of a table
     // that is already open
-    open.postMessage({ type: 'PUSH_NAVIGATE', path });
-    await open.focus().catch(() => {});
+    open.postMessage({ type: 'PUSH_NAVIGATE', path, at });
+    log('message');
+    await open.focus().then(() => log('focus'), (err) => log('focus-failed', { error: String(err) }));
     // Taken (main.js clears it on either hand-off) = the app moved. Still there
     // after a while = neither landed (iOS often drops the message to an app it
     // brings back): load the push's page in that window, the way a cold start
     // does, or failing that open one.
-    if (!kept || await takenWithin(key, at, PUSH_TAKE_WAIT_MS)) return undefined;
+    if (!kept) return logChain;
+    if (await takenWithin(key, at, PUSH_TAKE_WAIT_MS)) {
+      log('taken');
+      return logChain;
+    }
+    log('not-taken');
     try {
       await open.navigate(target);
-    } catch {
-      await self.clients.openWindow(target).catch(() => {});
+      log('navigate');
+    } catch (err) {
+      log('navigate-failed', { error: String(err) });
+      await self.clients.openWindow(target).then(() => log('openWindow'),
+        (e2) => log('openWindow-failed', { error: String(e2) }));
     }
-    return undefined;
+    return logChain;
   })());
 });

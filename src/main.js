@@ -13,6 +13,7 @@ import { applyFxLite, isFxLite } from './utils/fx.js';
 import { reportError, installHandledErrorReporting } from './utils/errorReport.js';
 import { STORAGE_KEYS as THEME_STORAGE_KEYS } from './utils/constants.js';
 import { takePendingPushPath, lookForPushPath } from './utils/pushNav.js';
+import { notePushEvent, flushPushTapLogs, PUSH_LOG_SETTLE_MS } from './utils/pushTapLog.js';
 
 // Errors the app catches and logs go to the error-report issues too (and ones
 // that couldn't be sent while offline are sent once back online)
@@ -196,6 +197,7 @@ import { logger } from "./utils/logger.js";
     // Started by a tapped push (sw.js left its page): start on that page, even
     // if this window was opened at the start page instead of the push's URL
     const pushPath = await takePendingPushPath();
+    notePushEvent('boot', { took: pushPath || '', search: window.location.search.slice(0, 120) });
     if (pushPath) {
       history.replaceState(null, '', `${import.meta.env.BASE_URL || '/'}#${pushPath}`);
     }
@@ -287,14 +289,36 @@ import { logger } from "./utils/logger.js";
   app.use(i18n);
   app.use(router);
 
+  // 推播點擊紀錄 (utils/pushTapLog.js): a tap's sw + page timeline goes up
+  // once it has settled; also on start, for taps the app never noticed
+  let tapLogTimer = null;
+  const flushTapLogsSoon = (ms = PUSH_LOG_SETTLE_MS + 1500) => {
+    clearTimeout(tapLogTimer);
+    tapLogTimer = setTimeout(() => {
+      import('./firebase-init.js')
+        .then(({ auth }) => flushPushTapLogs({ uid: auth.currentUser?.uid }))
+        .catch(() => {});
+    }, ms);
+  };
+  const goToPushPage = (path, via) => {
+    notePushEvent('go', { path, via, from: router.currentRoute.value?.fullPath || '' });
+    router.push(path).then(
+      () => notePushEvent('went', { route: router.currentRoute.value?.fullPath || '' }),
+      (err) => notePushEvent('go-failed', { error: String(err) }),
+    );
+    flushTapLogsSoon();
+  };
+  flushTapLogsSoon(15000);
+
   // A push tapped while the app is open: sw.js asks it to go to the push's page
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', (event) => {
       const path = event.data?.type === 'PUSH_NAVIGATE' ? String(event.data.path || '') : '';
       if (!path.startsWith('/')) return;
+      notePushEvent('message', { path, tapAt: Number(event.data.at) || 0, vis: document.visibilityState });
       // Handled here: the copy sw.js also left must not move the app again later
       takePendingPushPath().catch(() => {});
-      router.push(path).catch(() => {});
+      goToPushPage(path, 'message');
     });
     // addEventListener (unlike onmessage) leaves the sw's messages queued
     // until the page has loaded in some browsers: deliver them from now on
@@ -303,9 +327,20 @@ import { logger } from "./utils/logger.js";
   // …and when the message never arrived (iOS can bring a backgrounded app to
   // the front without it), the page sw.js left is taken on coming back. Looked
   // for a few times: the app is back before sw.js has finished saving it.
-  const lookOnReturn = () => {
-    if (document.visibilityState !== 'visible') return;
-    lookForPushPath((path) => router.push(path).catch(() => {}));
+  const lookOnReturn = (event) => {
+    if (document.visibilityState !== 'visible') {
+      notePushEvent('hide');
+      return;
+    }
+    notePushEvent('return', { via: event?.type || '' });
+    lookForPushPath((path) => goToPushPage(path, 'look'), {
+      take: async () => {
+        const path = await takePendingPushPath();
+        notePushEvent('look', { found: path || '' });
+        return path;
+      },
+    });
+    flushTapLogsSoon();
   };
   document.addEventListener('visibilitychange', lookOnReturn);
   window.addEventListener('pageshow', lookOnReturn);
