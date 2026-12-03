@@ -8,7 +8,9 @@ const PUSH_NAV_KEY = '__push_pending';
 // How long an open app gets to take a tapped push's page before sw.js loads it
 const PUSH_TAKE_WAIT_MS = 4000;
 
-// Whether the app took this tap's page (or a newer tap replaced it) in time
+// Whether the app took this tap's page (or a newer tap replaced it) in time.
+// A read that fails confirms nothing: keep looking, and load the page in the
+// end if it never confirms.
 async function takenWithin(key, at, ms) {
   const until = Date.now() + ms;
   for (;;) {
@@ -16,7 +18,7 @@ async function takenWithin(key, at, ms) {
       const res = await (await caches.open(PUSH_NAV_CACHE)).match(key);
       if (!res || (await res.json()).at !== at) return true;
     } catch {
-      return true;
+      // unconfirmed
     }
     if (Date.now() >= until) return false;
     await new Promise((r) => setTimeout(r, 250));

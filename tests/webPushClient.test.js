@@ -61,7 +61,7 @@ describe('推播通知 toggle', () => {
 
 describe('service worker', () => {
   // Run public/sw.js against a fake worker scope and collect its listeners
-  function loadWorker({ windows = [] } = {}) {
+  function loadWorker({ windows = [], failReads = false } = {}) {
     const listeners = {};
     const shown = [];
     const opened = [];
@@ -85,6 +85,7 @@ describe('service worker', () => {
       open: async (name) => ({
         put: async (key, res) => { kept[`${name} ${key}`] = await res.json(); },
         match: async (key) => {
+          if (failReads) throw new Error('Cache Storage unavailable');
           const body = kept[`${name} ${key}`];
           return body ? new Response(JSON.stringify(body)) : undefined;
         },
@@ -182,6 +183,13 @@ describe('service worker', () => {
     await w.fire('notificationclick', { notification: { close: () => {}, data: { url: '/session/s1' } } });
     expect(front.postMessage).toHaveBeenCalled();
     expect(back.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('when the saved page can no longer be read, the tap is not taken as handled', async () => {
+    const win = appWindow();
+    const w = loadWorker({ windows: [win], failReads: true });
+    await w.fire('notificationclick', { notification: { close: () => {}, data: { url: '/mystery-draw/g1' } } });
+    expect(win.navigate).toHaveBeenCalledWith('https://example.test/poker-ledger/?__path=mystery-draw%2Fg1');
   });
 
   it('the app follows PUSH_NAVIGATE with its router, and takes a left page on start and on coming back', () => {
