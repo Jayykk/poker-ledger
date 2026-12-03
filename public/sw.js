@@ -5,6 +5,23 @@ const CACHE_NAME = 'poker-sync-v3';
 // The page a tapped push asks for, left for the app (src/utils/pushNav.js)
 const PUSH_NAV_CACHE = 'poker-push-nav';
 const PUSH_NAV_KEY = '__push_pending';
+// How long an open app gets to take a tapped push's page before sw.js loads it
+const PUSH_TAKE_WAIT_MS = 4000;
+
+// Whether the app took this tap's page (or a newer tap replaced it) in time
+async function takenWithin(key, at, ms) {
+  const until = Date.now() + ms;
+  for (;;) {
+    try {
+      const res = await (await caches.open(PUSH_NAV_CACHE)).match(key);
+      if (!res || (await res.json()).at !== at) return true;
+    } catch {
+      return true;
+    }
+    if (Date.now() >= until) return false;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
 
 // Install event — do NOT skipWaiting here. Auto-activating meant every deploy
 // immediately took over open pages and main.js's controllerchange handler
@@ -123,25 +140,40 @@ self.addEventListener('notificationclick', (event) => {
   // ?__path= (main.js turns it into the hash route before the router starts),
   // not #/…: an opened window's hash is the part most easily lost
   const target = `${self.registration.scope}?__path=${encodeURIComponent(path.slice(1))}`;
+  const key = `${self.registration.scope}${PUSH_NAV_KEY}`;
+  const at = Date.now();
   event.waitUntil((async () => {
     // Left for the app too, which takes it on start and whenever it comes back
     // to the front: iOS can bring back a window that never got the message
     // below, or open the home-screen app at its start page, not at `target`
+    let kept = false;
     try {
       const cache = await caches.open(PUSH_NAV_CACHE);
-      await cache.put(`${self.registration.scope}${PUSH_NAV_KEY}`,
-        new Response(JSON.stringify({ path, at: Date.now() }), { headers: { 'Content-Type': 'application/json' } }));
+      await cache.put(key,
+        new Response(JSON.stringify({ path, at }), { headers: { 'Content-Type': 'application/json' } }));
+      kept = true;
     } catch (error) {
       console.warn('[SW] push page not kept:', error);
     }
-    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const open = windows.find((c) => c.url.startsWith(self.registration.scope));
-    if (open) {
-      // The app moves itself (main.js, PUSH_NAVIGATE): no reload of a table
-      // that is already open
-      open.postMessage({ type: 'PUSH_NAVIGATE', path });
-      return open.focus().catch(() => {});
+    const windows = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+      .filter((c) => c.url.startsWith(self.registration.scope));
+    const open = windows.find((c) => c.focused)
+      || windows.find((c) => c.visibilityState === 'visible') || windows[0];
+    if (!open) return self.clients.openWindow(target);
+    // The app moves itself (main.js, PUSH_NAVIGATE): no reload of a table
+    // that is already open
+    open.postMessage({ type: 'PUSH_NAVIGATE', path });
+    await open.focus().catch(() => {});
+    // Taken (main.js clears it on either hand-off) = the app moved. Still there
+    // after a while = neither landed (iOS often drops the message to an app it
+    // brings back): load the push's page in that window, the way a cold start
+    // does, or failing that open one.
+    if (!kept || await takenWithin(key, at, PUSH_TAKE_WAIT_MS)) return undefined;
+    try {
+      await open.navigate(target);
+    } catch {
+      await self.clients.openWindow(target).catch(() => {});
     }
-    return self.clients.openWindow(target);
+    return undefined;
   })());
 });

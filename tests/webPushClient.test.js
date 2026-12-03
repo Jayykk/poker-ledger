@@ -82,16 +82,28 @@ describe('service worker', () => {
     // Cache Storage: only what the tap leaves for the app (sw.js → pushNav.js)
     const kept = {};
     const caches = {
-      open: async (name) => ({ put: async (key, res) => { kept[`${name} ${key}`] = await res.json(); } }),
+      open: async (name) => ({
+        put: async (key, res) => { kept[`${name} ${key}`] = await res.json(); },
+        match: async (key) => {
+          const body = kept[`${name} ${key}`];
+          return body ? new Response(JSON.stringify(body)) : undefined;
+        },
+      }),
     };
+    // The app taking the page (pushNav.js deletes it)
+    const take = () => { for (const k of Object.keys(kept)) delete kept[k]; };
+    // A clock the worker's waits move on, so 4 s of waiting takes no real time
+    let clock = 1_000_000;
+    const FakeDate = { now: () => clock };
+    const fakeSetTimeout = (fn, ms) => { clock += ms; Promise.resolve().then(fn); };
     const src = readFileSync(resolve(__dirname, '../public/sw.js'), 'utf-8');
-    runInNewContext(src, { self, caches, fetch: () => {}, console, URL, Response, Date });
+    runInNewContext(src, { self, caches, fetch: () => {}, console, URL, Response, Date: FakeDate, setTimeout: fakeSetTimeout });
     const fire = async (type, event) => {
       const waits = [];
       listeners[type]({ ...event, waitUntil: (p) => waits.push(p) });
       await Promise.all(waits);
     };
-    return { fire, shown, opened, kept };
+    return { fire, shown, opened, kept, take };
   }
 
   it('a push shows its title and body, tagged, with its page', async () => {
@@ -118,20 +130,58 @@ describe('service worker', () => {
       'poker-push-nav https://example.test/poker-ledger/__push_pending': { path: '/mystery-draw/g1', at: expect.any(Number) },
     });
 
-    const win = { url: 'https://example.test/poker-ledger/#/lobby', postMessage: vi.fn(), focus: vi.fn(async () => {}) };
-    w = loadWorker({ windows: [win] });
-    await w.fire('notificationclick', { notification: { close: () => {}, data: { url: '/session/s1?expense=e1' } } });
+    // An open app that moves itself (takes the page): no reload
+    let w2;
+    const win = {
+      url: 'https://example.test/poker-ledger/#/lobby',
+      postMessage: vi.fn(() => w2.take()),
+      focus: vi.fn(async () => {}),
+      navigate: vi.fn(async () => {}),
+    };
+    w2 = loadWorker({ windows: [win] });
+    await w2.fire('notificationclick', { notification: { close: () => {}, data: { url: '/session/s1?expense=e1' } } });
     expect(win.postMessage).toHaveBeenCalledWith({ type: 'PUSH_NAVIGATE', path: '/session/s1?expense=e1' });
     expect(win.focus).toHaveBeenCalled();
-    expect(w.opened).toEqual([]);
-    expect(Object.values(w.kept)).toEqual([{ path: '/session/s1?expense=e1', at: expect.any(Number) }]);
+    expect(win.navigate).not.toHaveBeenCalled();
+    expect(w2.opened).toEqual([]);
   });
 
-  it('a window that may not be focused still gets the message, and nothing throws', async () => {
-    const win = { url: 'https://example.test/poker-ledger/#/lobby', postMessage: vi.fn(), focus: vi.fn(async () => { throw new Error('no'); }) };
+  const appWindow = (extra = {}) => ({
+    url: 'https://example.test/poker-ledger/#/lobby',
+    postMessage: vi.fn(),
+    focus: vi.fn(async () => {}),
+    navigate: vi.fn(async () => {}),
+    ...extra,
+  });
+
+  it('an open app that never takes the page (iOS dropped the message) is sent to it', async () => {
+    const win = appWindow();
+    const w = loadWorker({ windows: [win] });
+    await w.fire('notificationclick', { notification: { close: () => {}, data: { url: '/mystery-draw/g1' } } });
+    expect(win.postMessage).toHaveBeenCalled();
+    expect(win.navigate).toHaveBeenCalledWith('https://example.test/poker-ledger/?__path=mystery-draw%2Fg1');
+    expect(w.opened).toEqual([]);
+  });
+
+  it('a window that cannot be sent there gets a new one; a focus failure throws nothing', async () => {
+    const win = appWindow({
+      focus: vi.fn(async () => { throw new Error('no'); }),
+      navigate: vi.fn(async () => { throw new TypeError('not controlled'); }),
+    });
     const w = loadWorker({ windows: [win] });
     await w.fire('notificationclick', { notification: { close: () => {}, data: { url: '/session/s1' } } });
     expect(win.postMessage).toHaveBeenCalled();
+    expect(w.opened).toEqual(['https://example.test/poker-ledger/?__path=session%2Fs1']);
+  });
+
+  it('the window in front gets the tap, not another of the app\'s windows', async () => {
+    const back = appWindow({ visibilityState: 'hidden' });
+    const front = appWindow({ visibilityState: 'visible', focused: true });
+    const w = loadWorker({ windows: [back, front] });
+    front.postMessage.mockImplementation(() => w.take());
+    await w.fire('notificationclick', { notification: { close: () => {}, data: { url: '/session/s1' } } });
+    expect(front.postMessage).toHaveBeenCalled();
+    expect(back.postMessage).not.toHaveBeenCalled();
   });
 
   it('the app follows PUSH_NAVIGATE with its router, and takes a left page on start and on coming back', () => {
@@ -140,6 +190,8 @@ describe('service worker', () => {
     expect(main).toContain('router.push(path).catch');
     expect(main).toContain('navigator.serviceWorker.startMessages()');
     expect(main).toMatch(/const pushPath = await takePendingPushPath\(\)/);
-    expect(main).toMatch(/visibilitychange[\s\S]*takePendingPushPath\(\)/);
+    expect(main).toMatch(/const lookOnReturn = [\s\S]*lookForPushPath\(/);
+    expect(main).toContain("document.addEventListener('visibilitychange', lookOnReturn)");
+    expect(main).toContain("window.addEventListener('pageshow', lookOnReturn)");
   });
 });

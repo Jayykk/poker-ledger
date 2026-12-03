@@ -12,7 +12,7 @@ import { buildThemeCss, applyTheme } from './utils/themes.js';
 import { applyFxLite, isFxLite } from './utils/fx.js';
 import { reportError, installHandledErrorReporting } from './utils/errorReport.js';
 import { STORAGE_KEYS as THEME_STORAGE_KEYS } from './utils/constants.js';
-import { takePendingPushPath } from './utils/pushNav.js';
+import { takePendingPushPath, lookForPushPath } from './utils/pushNav.js';
 
 // Errors the app catches and logs go to the error-report issues too (and ones
 // that couldn't be sent while offline are sent once back online)
@@ -301,13 +301,15 @@ import { logger } from "./utils/logger.js";
     try { navigator.serviceWorker.startMessages(); } catch { /* not supported */ }
   }
   // …and when the message never arrived (iOS can bring a backgrounded app to
-  // the front without it), the page sw.js left is taken on coming back
-  document.addEventListener('visibilitychange', () => {
+  // the front without it), the page sw.js left is taken on coming back. Looked
+  // for a few times: the app is back before sw.js has finished saving it.
+  const lookOnReturn = () => {
     if (document.visibilityState !== 'visible') return;
-    takePendingPushPath().then((path) => {
-      if (path) router.push(path).catch(() => {});
-    });
-  });
+    lookForPushPath((path) => router.push(path).catch(() => {}));
+  };
+  document.addEventListener('visibilitychange', lookOnReturn);
+  window.addEventListener('pageshow', lookOnReturn);
+  window.addEventListener('focus', lookOnReturn);
 
   // ── Global error handling ─────────────────────────────────────────
   // Render/lifecycle errors and unhandled promise rejections previously

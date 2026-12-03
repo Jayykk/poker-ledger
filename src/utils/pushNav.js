@@ -37,3 +37,37 @@ export async function takePendingPushPath({ now = Date.now(), cacheStorage = glo
     return null;
   }
 }
+
+// When the app comes back to the front: sw.js may still be saving the tap
+// (the app is brought forward while its notificationclick runs), so look a
+// few times, within the time sw.js waits before loading the page itself.
+export const PUSH_NAV_RETRY_MS = [0, 300, 800, 1500, 2500, 3500];
+
+/**
+ * Takes a tapped push's page now and a few more times shortly after, and
+ * hands it to `go` once. A newer call cancels the one still looking.
+ *
+ * @param {(path: string) => void} go
+ * @param {{delays?: number[], take?: () => Promise<?string>, wait?: (ms: number) => Promise<void>}} [o] For tests.
+ * @return {() => void} Stops looking.
+ */
+let current = 0;
+export function lookForPushPath(go, {
+  delays = PUSH_NAV_RETRY_MS,
+  take = () => takePendingPushPath(),
+  wait = (ms) => new Promise((r) => setTimeout(r, ms)),
+} = {}) {
+  const run = ++current;
+  (async () => {
+    let waited = 0;
+    for (const at of delays) {
+      if (at > waited) await wait(at - waited);
+      waited = at;
+      if (run !== current) return;
+      const path = await take();
+      if (run !== current) return;
+      if (path) { go(path); return; }
+    }
+  })();
+  return () => { if (run === current) current += 1; };
+}

@@ -2,11 +2,11 @@
  * 推播 tap → page: what public/sw.js leaves in Cache Storage is taken once,
  * and only while fresh.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import {
-  PUSH_NAV_CACHE, PUSH_NAV_KEY, PUSH_NAV_MAX_AGE_MS, takePendingPushPath,
+  PUSH_NAV_CACHE, PUSH_NAV_KEY, PUSH_NAV_MAX_AGE_MS, PUSH_NAV_RETRY_MS, takePendingPushPath, lookForPushPath,
 } from '../src/utils/pushNav.js';
 
 // Cache Storage as the page sees it: keys resolved against the page's origin
@@ -52,5 +52,47 @@ describe('takePendingPushPath', () => {
     expect(sw).toContain(`const PUSH_NAV_CACHE = '${PUSH_NAV_CACHE}'`);
     expect(sw).toContain(`const PUSH_NAV_KEY = '${PUSH_NAV_KEY}'`);
     expect(sw).toMatch(/cacheName !== CACHE_NAME && cacheName !== PUSH_NAV_CACHE/);
+  });
+});
+
+describe('lookForPushPath (the app coming back to the front)', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const noWait = async () => {};
+
+  it('keeps looking until sw.js has saved the tap, then moves once', async () => {
+    const answers = [null, null, '/mystery-draw/g1', '/should-not-be-asked'];
+    const take = vi.fn(async () => answers.shift());
+    const go = vi.fn();
+    lookForPushPath(go, { delays: [0, 1, 2, 3], take, wait: noWait });
+    await flush();
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(go).toHaveBeenCalledWith('/mystery-draw/g1');
+    expect(take).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives up quietly when no tap was saved', async () => {
+    const take = vi.fn(async () => null);
+    const go = vi.fn();
+    lookForPushPath(go, { delays: [0, 1, 2], take, wait: noWait });
+    await flush();
+    expect(take).toHaveBeenCalledTimes(3);
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it('a newer look (visibilitychange + focus together) replaces the older one', async () => {
+    const goOld = vi.fn();
+    const goNew = vi.fn();
+    const take = async () => '/session/s1';
+    lookForPushPath(goOld, { delays: [5], take, wait: (ms) => new Promise((r) => setTimeout(r, ms)) });
+    lookForPushPath(goNew, { delays: [0], take, wait: noWait });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(goNew).toHaveBeenCalledWith('/session/s1');
+    expect(goOld).not.toHaveBeenCalled();
+  });
+
+  it('the app stops looking before sw.js gives up waiting and loads the page itself', () => {
+    const sw = readFileSync(resolve(__dirname, '../public/sw.js'), 'utf8');
+    const swWait = Number(sw.match(/const PUSH_TAKE_WAIT_MS = (\d+)/)[1]);
+    expect(Math.max(...PUSH_NAV_RETRY_MS)).toBeLessThan(swWait);
   });
 });
