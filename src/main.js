@@ -12,7 +12,9 @@ import { buildThemeCss, applyTheme } from './utils/themes.js';
 import { applyFxLite, isFxLite } from './utils/fx.js';
 import { reportError, installHandledErrorReporting } from './utils/errorReport.js';
 import { STORAGE_KEYS as THEME_STORAGE_KEYS } from './utils/constants.js';
-import { takePendingPushPath, lookForPushPath } from './utils/pushNav.js';
+import {
+  takePendingPushPath, takePendingPushTap, lookForPushPath, claimPushTap,
+} from './utils/pushNav.js';
 import { notePushEvent, flushPushTapLogs, PUSH_LOG_SETTLE_MS } from './utils/pushTapLog.js';
 
 // Errors the app catches and logs go to the error-report issues too (and ones
@@ -318,6 +320,10 @@ import { logger } from "./utils/logger.js";
       notePushEvent('message', { path, tapAt: Number(event.data.at) || 0, vis: document.visibilityState });
       // Handled here: the copy sw.js also left must not move the app again later
       takePendingPushPath().catch(() => {});
+      if (!claimPushTap(event.data.at)) {
+        notePushEvent('stale', { path });
+        return;
+      }
       goToPushPage(path, 'message');
     });
     // addEventListener (unlike onmessage) leaves the sw's messages queued
@@ -335,9 +341,9 @@ import { logger } from "./utils/logger.js";
     notePushEvent('return', { via: event?.type || '' });
     lookForPushPath((path) => goToPushPage(path, 'look'), {
       take: async () => {
-        const path = await takePendingPushPath();
-        notePushEvent('look', { found: path || '' });
-        return path;
+        const tap = await takePendingPushTap();
+        notePushEvent('look', { found: tap?.path || '' });
+        return tap;
       },
     });
     flushTapLogsSoon();

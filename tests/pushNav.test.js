@@ -7,6 +7,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import {
   PUSH_NAV_CACHE, PUSH_NAV_KEY, PUSH_NAV_MAX_AGE_MS, PUSH_NAV_RETRY_MS, takePendingPushPath, lookForPushPath,
+  claimPushTap,
 } from '../src/utils/pushNav.js';
 
 // Cache Storage as the page sees it: keys resolved against the page's origin
@@ -104,6 +105,26 @@ describe('lookForPushPath (the app coming back to the front)', () => {
     await flush();
     expect(go).toHaveBeenCalledWith('/mystery-draw/g1');
     expect(goNew).not.toHaveBeenCalled();
+  });
+
+  it('an older tap a slow look turns up does not take the app back from a newer one', async () => {
+    // Tap 1's read is in flight when tap 2 arrives by message and moves the app
+    let finishRead;
+    const slowTake = () => new Promise((r) => { finishRead = r; });
+    const go = vi.fn();
+    lookForPushPath(go, { delays: [0], take: slowTake, wait: noWait });
+    await flush();
+    expect(claimPushTap(5_000_002)).toBe(true); // main.js: the message for tap 2
+    finishRead({ path: '/mystery-draw/g1', at: 5_000_001 });
+    await flush();
+    expect(go).not.toHaveBeenCalled();
+    // …while the same tap again, or a newer one, still moves it
+    const go2 = vi.fn();
+    lookForPushPath(go2, { delays: [0], take: async () => ({ path: '/session/s1', at: 5_000_003 }), wait: noWait });
+    await flush();
+    expect(go2).toHaveBeenCalledWith('/session/s1');
+    expect(claimPushTap(5_000_003)).toBe(true);
+    expect(claimPushTap(5_000_001)).toBe(false);
   });
 
   it('the app stops looking before sw.js gives up waiting and loads the page itself', () => {

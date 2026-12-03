@@ -16,13 +16,13 @@ export const PUSH_NAV_MAX_AGE_MS = 2 * 60 * 1000;
 const keyUrl = () => `${import.meta.env.BASE_URL || '/'}${PUSH_NAV_KEY}`;
 
 /**
- * The page a push tap asked for, once: read and cleared. Null when there is
- * none, it is stale, or Cache Storage is out of reach.
+ * The tap a push left, once: read and cleared. Null when there is none, it is
+ * stale, or Cache Storage is out of reach.
  *
  * @param {{now?: number, cacheStorage?: CacheStorage}} [o] For tests.
- * @return {Promise<?string>} A hash route ('/session/abc').
+ * @return {Promise<?{path: string, at: number}>} Its hash route and tap time.
  */
-export async function takePendingPushPath({ now = Date.now(), cacheStorage = globalThis.caches } = {}) {
+export async function takePendingPushTap({ now = Date.now(), cacheStorage = globalThis.caches } = {}) {
   if (!cacheStorage) return null;
   try {
     const cache = await cacheStorage.open(PUSH_NAV_CACHE);
@@ -32,10 +32,29 @@ export async function takePendingPushPath({ now = Date.now(), cacheStorage = glo
     const { path, at } = await res.json();
     const age = now - Number(at);
     if (typeof path !== 'string' || !path.startsWith('/') || !(age >= 0 && age <= PUSH_NAV_MAX_AGE_MS)) return null;
-    return path;
+    return { path, at: Number(at) };
   } catch {
     return null;
   }
+}
+
+/** Just the page of takePendingPushTap(). */
+export const takePendingPushPath = async (o) => (await takePendingPushTap(o))?.path || null;
+
+// The newest tap the app has already moved for (by the sw's message or a
+// look): a slower look that turns up an older tap must not move it back.
+let newestTapAt = 0;
+
+/**
+ * Whether the app should move for this tap: no newer one has moved it yet.
+ * Marks it as the newest when it does.
+ * @param {number} [at] The tap's time (0 / unknown: always).
+ */
+export function claimPushTap(at) {
+  const t = Number(at) || 0;
+  if (t && t < newestTapAt) return false;
+  newestTapAt = Math.max(newestTapAt, t);
+  return true;
 }
 
 // When the app comes back to the front: sw.js may still be saving the tap
@@ -47,16 +66,18 @@ export const PUSH_NAV_RETRY_MS = [0, 300, 800, 1500, 2500, 3500];
  * Takes a tapped push's page now and a few more times shortly after, and
  * hands it to `go` once. A newer call cancels the one still looking — but a
  * page already taken (and so cleared) is always handed over, even by a call
- * replaced meanwhile: nothing else could still find it.
+ * replaced meanwhile: nothing else could still find it — unless the app has
+ * meanwhile moved for a newer tap (claimPushTap).
  *
  * @param {(path: string) => void} go
- * @param {{delays?: number[], take?: () => Promise<?string>, wait?: (ms: number) => Promise<void>}} [o] For tests.
+ * @param {{delays?: number[], take?: () => Promise<?({path: string, at: number}|string)>,
+ *   wait?: (ms: number) => Promise<void>}} [o] For tests.
  * @return {() => void} Stops looking.
  */
 let current = 0;
 export function lookForPushPath(go, {
   delays = PUSH_NAV_RETRY_MS,
-  take = () => takePendingPushPath(),
+  take = () => takePendingPushTap(),
   wait = (ms) => new Promise((r) => setTimeout(r, ms)),
 } = {}) {
   const run = ++current;
@@ -66,10 +87,11 @@ export function lookForPushPath(go, {
       if (at > waited) await wait(at - waited);
       waited = at;
       if (run !== current) return;
-      const path = await take();
-      if (path) {
+      const found = await take();
+      const tap = typeof found === 'string' ? { path: found, at: 0 } : found;
+      if (tap?.path) {
         if (run === current) current += 1; // the page is found: stop looking
-        go(path);
+        if (claimPushTap(tap.at)) go(tap.path);
         return;
       }
     }
