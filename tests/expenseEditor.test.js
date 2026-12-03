@@ -91,6 +91,17 @@ describe('ExpenseEditor payer', () => {
     expect(select.element.value).toBe('amy');
   });
 
+  it('the payer (not its creator) can hand the bill to someone else and still save', async () => {
+    const w = mountEditor({
+      isHost: false,
+      expense: { id: 'e1', title: 'x', payerUid: 'jay', createdBy: 'amy', names: { jay: 'Jay', amy: 'Amy' }, lines: [] },
+    });
+    const select = payerSelect(w);
+    await select.setValue('amy');
+    expect(select.attributes('disabled')).toBeUndefined();
+    expect(w.text()).toContain(zhTW.expense.editor.editTitle);
+  });
+
   it('an expense the viewer can only read keeps its payer locked', () => {
     const w = mountEditor({
       isHost: false,
