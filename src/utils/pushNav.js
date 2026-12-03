@@ -45,7 +45,9 @@ export const PUSH_NAV_RETRY_MS = [0, 300, 800, 1500, 2500, 3500];
 
 /**
  * Takes a tapped push's page now and a few more times shortly after, and
- * hands it to `go` once. A newer call cancels the one still looking.
+ * hands it to `go` once. A newer call cancels the one still looking — but a
+ * page already taken (and so cleared) is always handed over, even by a call
+ * replaced meanwhile: nothing else could still find it.
  *
  * @param {(path: string) => void} go
  * @param {{delays?: number[], take?: () => Promise<?string>, wait?: (ms: number) => Promise<void>}} [o] For tests.
@@ -65,8 +67,11 @@ export function lookForPushPath(go, {
       waited = at;
       if (run !== current) return;
       const path = await take();
-      if (run !== current) return;
-      if (path) { go(path); return; }
+      if (path) {
+        if (run === current) current += 1; // the page is found: stop looking
+        go(path);
+        return;
+      }
     }
   })();
   return () => { if (run === current) current += 1; };

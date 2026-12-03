@@ -90,6 +90,22 @@ describe('lookForPushPath (the app coming back to the front)', () => {
     expect(goOld).not.toHaveBeenCalled();
   });
 
+  it('a page taken by a look that was replaced mid-read still moves the app', async () => {
+    // The old look's read is in flight (it will take, i.e. clear, the page)
+    // when a newer one starts and finds nothing left
+    let finishRead;
+    const slowTake = () => new Promise((r) => { finishRead = r; });
+    const go = vi.fn();
+    lookForPushPath(go, { delays: [0], take: slowTake, wait: noWait });
+    await flush();
+    const goNew = vi.fn();
+    lookForPushPath(goNew, { delays: [0, 1], take: async () => null, wait: noWait });
+    finishRead('/mystery-draw/g1');
+    await flush();
+    expect(go).toHaveBeenCalledWith('/mystery-draw/g1');
+    expect(goNew).not.toHaveBeenCalled();
+  });
+
   it('the app stops looking before sw.js gives up waiting and loads the page itself', () => {
     const sw = readFileSync(resolve(__dirname, '../public/sw.js'), 'utf8');
     const swWait = Number(sw.match(/const PUSH_TAKE_WAIT_MS = (\d+)/)[1]);
