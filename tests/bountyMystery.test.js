@@ -100,6 +100,20 @@ describe('tickets', () => {
       .toEqual(pendingTickets(players).map((t) => t.id));
   });
 
+  it('old tickets without a write order mix in as one order, whatever the seating', () => {
+    // A pairwise compare would loop here: L < A by clock, A < C by write
+    // order, C < L by clock — so the list depended on the seating order
+    const tickets = [
+      { id: 'A', by: ['a'], envelope: null, at: 5000, order: 5 },
+      { id: 'C', by: ['c'], envelope: null, at: 3000, order: 6 },
+      { id: 'L', by: ['l'], envelope: null, at: 4000 },
+    ];
+    const seatings = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    const orders = seatings.map((s) => pendingTickets(s.map((k, i) => ({ id: `p${i}`, mysteryTickets: [tickets[k]] })))
+      .map((t) => t.id).join(''));
+    expect(new Set(orders)).toEqual(new Set(['LAC']));
+  });
+
   it('the store stamps each ticket with the revision its transaction writes', () => {
     const src = readFileSync(resolve(__dirname, '../src/store/modules/game.js'), 'utf8');
     const stamps = src.match(/addTicket\([^;]*order: \(Number\(gameData\.rev\) \|\| 0\) \+ 1/g) || [];

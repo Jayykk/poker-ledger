@@ -125,12 +125,28 @@ export function remainingSlots(bounty, players = []) {
 }
 
 /**
- * Two tickets in the order they were won: by the roster write that earned
- * them when both have one (`order`), else by the recording device's clock.
+ * Tickets in the order they were won. Tickets with the roster write that
+ * earned them (`order`) keep that order whatever the devices' clocks say;
+ * tickets without one (made before `order`, or by an app not yet updated)
+ * only have their device's clock (`at`), so the two runs are merged by `at`.
+ * One merge, not a pairwise compare, so the result is always one order.
  */
-export function ticketOrder(a, b) {
-  const byWrite = a.order && b.order ? Number(a.order) - Number(b.order) : 0;
-  return byWrite || (Number(a.at) || 0) - (Number(b.at) || 0);
+export function inWonOrder(tickets = []) {
+  const at = (t) => Number(t.at) || 0;
+  const byWrite = tickets.filter((t) => t.order)
+    .sort((a, b) => Number(a.order) - Number(b.order) || at(a) - at(b));
+  const byClock = tickets.filter((t) => !t.order).sort((a, b) => at(a) - at(b));
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (i < byWrite.length || j < byClock.length) {
+    if (j >= byClock.length || (i < byWrite.length && at(byWrite[i]) < at(byClock[j]))) {
+      out.push(byWrite[i++]);
+    } else {
+      out.push(byClock[j++]);
+    }
+  }
+  return out;
 }
 
 /**
@@ -139,9 +155,7 @@ export function ticketOrder(a, b) {
  * list keeps them in.
  */
 export const pendingTickets = (players = []) =>
-  allTickets(players)
-    .filter((t) => t.envelope === null || t.envelope === undefined)
-    .sort(ticketOrder);
+  inWonOrder(allTickets(players).filter((t) => t.envelope === null || t.envelope === undefined));
 
 /** Slots not drawn and not reserved by a waiting ticket. */
 export function freeSlotCount(bounty, players = []) {
