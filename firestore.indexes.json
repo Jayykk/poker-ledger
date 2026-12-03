@@ -45,6 +45,12 @@
       "indexes": []
     },
     {
+      "collectionGroup": "pushTapLogs",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "hands",
       "fieldPath": "createdAt",
       "indexes": [
