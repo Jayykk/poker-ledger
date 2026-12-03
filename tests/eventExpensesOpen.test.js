@@ -41,4 +41,25 @@ describe('EventExpenses ?expense=', () => {
     await w.setProps({ expenses: [expense('e2'), expense('e3')] });
     expect(editor(w).props('modelValue')).toBe(false);
   });
+
+  it('closing it asks to clear ?expense=, and the same push tapped again reopens it', async () => {
+    const w = mountList({ expenses: [expense('e2')], openId: 'e2' });
+    editor(w).vm.$emit('update:modelValue', false);
+    await w.vm.$nextTick();
+    expect(w.emitted('update:openId')).toEqual([['']]);
+    // the parent drops the query, then a later tap sets it again
+    await w.setProps({ openId: '' });
+    await w.setProps({ openId: 'e2' });
+    expect(editor(w).props('modelValue')).toBe(true);
+  });
+});
+
+describe('SessionView ?expense=', () => {
+  it('drops ?expense= when EventExpenses asks, keeping the rest of the query', async () => {
+    const { readFileSync } = await import('fs');
+    const { resolve } = await import('path');
+    const src = readFileSync(resolve(__dirname, '../src/views/SessionView.vue'), 'utf8');
+    expect(src).toContain('@update:open-id="clearExpenseQuery"');
+    expect(src).toMatch(/const \{ expense, \.\.\.query \} = route\.query[\s\S]*router\.replace\(\{ path: route\.path, query \}\)/);
+  });
 });
