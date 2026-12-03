@@ -171,7 +171,8 @@ export async function notifyExpenseTagged(db, { sessionId, expenseId, before, af
   const payer = after?.payerName || after?.names?.[after?.payerUid] || '';
   const items = tagged.map(({ uid, amount }) => ({
     uid,
-    url: `/session/${sessionId}`,
+    // The event page with that expense open (EventExpenses, ?expense=)
+    url: `/session/${sessionId}?expense=${encodeURIComponent(expenseId)}`,
     tag: `expense-${expenseId}`,
     ttl: 24 * HOUR,
     build: (locale) => expenseMessage({ locale, payer, item: after?.title, amount }),

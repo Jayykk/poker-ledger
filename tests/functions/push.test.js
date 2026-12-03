@@ -165,7 +165,7 @@ describe('the four pushes, end to end', () => {
       ['tok-amy-phone', '小華 付了〈鹹酥雞〉，你的份 $120'],
       ['tok-amy-ipad', '小華 paid for "鹹酥雞". Your share: $120'],
     ]);
-    expect(messaging.sent[0].data.url).toBe('/session/s1');
+    expect(messaging.sent[0].data.url).toBe('/session/s1?expense=e1');
   });
 
   it('賞金賽: the eliminator, linked to the table (KO) or the draw (mystery)', async () => {

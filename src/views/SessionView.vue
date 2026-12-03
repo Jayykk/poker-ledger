@@ -154,6 +154,8 @@
         :expenses="expenses"
         :people="people"
         :is-host="isHostView"
+        :open-id="typeof route.query?.expense === 'string' ? route.query.expense : ''"
+        @update:open-id="clearExpenseQuery"
       />
 
       <!-- Host console -->
@@ -252,6 +254,12 @@ const canEnter = computed(() => {
 });
 // Opened from the "table is live" card (?enter=1): go straight in, once
 const wantsEnter = route.query?.enter === '1';
+// A 代墊 push's ?expense= is dropped once that expense is closed, so the same
+// push tapped again changes the route and opens it again
+function clearExpenseQuery() {
+  const { expense, ...query } = route.query || {};
+  if (expense !== undefined) router.replace({ path: route.path, query });
+}
 const entering = ref(false);
 const amJoined = computed(() => isParticipant(session.value, uid.value));
 const showLocation = computed(() => canViewLocation(session.value));
