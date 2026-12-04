@@ -577,6 +577,11 @@ describe('sessions (live event layer)', () => {
     await assertFails(updateDoc(evt(bobDb()), {
       invitedUids: arrayRemove(CHARLIE), updatedBy: BOB, updatedAt: new Date(),
     }));
+    // each person once: repeats would pass as "nobody new" and bloat the list
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: [CHARLIE, CHARLIE], updatedBy: BOB, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(aliceDb()), { invitedUids: [CHARLIE, CHARLIE] }));
     // Charlie isn't signed up: he invites nobody
     await assertFails(updateDoc(evt(charlieDb()), {
       invitedUids: arrayUnion('dave'), updatedBy: CHARLIE, updatedAt: new Date(),
@@ -659,6 +664,7 @@ describe('sessions (live event layer)', () => {
     // declining for someone else is rejected; for oneself it's fine
     await assertFails(updateDoc(evt(charlieDb()), { declinedUids: arrayUnion(BOB), updatedAt: new Date() }));
     await assertSucceeds(updateDoc(evt(charlieDb()), { declinedUids: arrayUnion(CHARLIE), updatedAt: new Date() }));
+    await assertFails(updateDoc(evt(charlieDb()), { declinedUids: [CHARLIE, CHARLIE], updatedAt: new Date() }));
     // and a decline can't carry anything else
     await assertFails(updateDoc(evt(bobDb()), {
       declinedUids: arrayUnion(BOB), invitedUids: [], updatedAt: new Date(),

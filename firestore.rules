@@ -384,11 +384,18 @@ service cloud.firestore {
         return request.resource.data.get('invitedUids', []).toSet()
           .difference(resource.data.get('invitedUids', []).toSet());
       }
+      // A list of uids, each once, of a sane size: checked on every write of
+      // either list (repeats would pass the set checks and bloat the doc)
+      function uidList(l) {
+        return l is list && l.size() <= 200 && l.toSet().size() == l.size();
+      }
       // The list only grows, for the host too: someone taken off and put
       // back would be new again, and get the invite push a second time. And
       // whether someone declined is theirs alone to say.
       function invitesKept() {
-        return request.resource.data.get('invitedUids', []).toSet()
+        return uidList(request.resource.data.get('invitedUids', [])) &&
+          uidList(request.resource.data.get('declinedUids', [])) &&
+          request.resource.data.get('invitedUids', []).toSet()
             .hasAll(resource.data.get('invitedUids', [])) &&
           onlySelfDelta(resource.data.get('declinedUids', []),
                         request.resource.data.get('declinedUids', []),
@@ -397,9 +404,8 @@ service cloud.firestore {
       function invitesArePals() {
         return newInvites().size() == 0 ||
           (request.resource.data.updatedBy == request.auth.uid &&
-           // not to an event that is over, and the list stays a sane size
+           // not to an event that is over
            resource.data.status != 'completed' &&
-           request.resource.data.invitedUids.size() <= 200 &&
            get(/databases/$(database)/documents/userTitles/$(request.auth.uid))
              .data.pals.toSet().hasAll(newInvites()));
       }
@@ -425,7 +431,7 @@ service cloud.firestore {
          && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['invitedUids', 'updatedBy', 'updatedAt'])
          && request.resource.data.updatedBy == request.auth.uid
-         && request.resource.data.invitedUids is list
+         && uidList(request.resource.data.invitedUids)
          && request.resource.data.invitedUids.hasAll(resource.data.get('invitedUids', []))
          && invitesArePals()) ||
         // Declining an invite (or taking that back): only oneself, and only
@@ -433,7 +439,7 @@ service cloud.firestore {
         (request.auth.uid in resource.data.get('invitedUids', [])
          && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['declinedUids', 'updatedAt'])
-         && request.resource.data.declinedUids is list
+         && uidList(request.resource.data.declinedUids)
          && onlySelfDelta(resource.data.get('declinedUids', []),
                           request.resource.data.declinedUids,
                           request.auth.uid))
