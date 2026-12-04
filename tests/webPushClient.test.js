@@ -205,6 +205,17 @@ describe('service worker', () => {
     expect(w.taps().every((x) => x.events.map((e) => e.e).join() === 'click,openWindow')).toBe(true);
   });
 
+  it('two taps in the same millisecond still get different times (each tap’s id)', async () => {
+    const w = loadWorker();
+    const at = [];
+    for (const url of ['/session/a', '/session/b']) {
+      await w.fire('notificationclick', { notification: { close: () => {}, data: { url } } });
+      at.push(w.kept[w.PENDING].at);
+    }
+    expect(at[1]).toBeGreaterThan(at[0]);
+    expect(w.taps().map((x) => x.path)).toEqual(['/session/a', '/session/b']);
+  });
+
   it('the window in front gets the tap, not another of the app\'s windows', async () => {
     const back = appWindow({ visibilityState: 'hidden' });
     const front = appWindow({ visibilityState: 'visible', focused: true });
@@ -241,7 +252,7 @@ describe('service worker', () => {
     expect(main).not.toContain("takePendingPushPath().catch");
     expect(main).toContain("lookForPushPath((path) => goToPushPage(path, 'look')");
     expect(main).toContain('navigator.serviceWorker.startMessages()');
-    expect(main).toMatch(/const pushPath = await takePendingPushPath\(\)/);
+    expect(main).toContain('bootPushTap = await takePendingPushTap()');
     expect(main).toMatch(/const lookOnReturn = [\s\S]*lookForPushPath\(/);
     expect(main).toContain("document.addEventListener('visibilitychange', lookOnReturn)");
     expect(main).toContain("window.addEventListener('pageshow', lookOnReturn)");

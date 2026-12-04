@@ -13,7 +13,7 @@ import { applyFxLite, isFxLite } from './utils/fx.js';
 import { reportError, installHandledErrorReporting } from './utils/errorReport.js';
 import { STORAGE_KEYS as THEME_STORAGE_KEYS } from './utils/constants.js';
 import {
-  takePendingPushPath, takePendingPushTap, clearPendingPushTap, lookForPushPath, claimPushTap,
+  takePendingPushTap, clearPendingPushTap, lookForPushPath, claimPushTap,
 } from './utils/pushNav.js';
 import { notePushEvent, flushPushTapLogs, PUSH_LOG_SETTLE_MS } from './utils/pushTapLog.js';
 
@@ -190,6 +190,7 @@ import { logger } from "./utils/logger.js";
   // Opened from a LIFF link that names a page (?liff.state=…): liff.init()
   // reloads into that page, so run it now rather than booting the whole app
   // for a page about to be replaced. Capped in case LIFF stalls.
+  let bootPushTap = null;
   if (new URLSearchParams(window.location.search).has('liff.state')) {
     await Promise.race([
       initLiff().catch(() => {}),
@@ -198,10 +199,11 @@ import { logger } from "./utils/logger.js";
   } else {
     // Started by a tapped push (sw.js left its page): start on that page, even
     // if this window was opened at the start page instead of the push's URL
-    const pushPath = await takePendingPushPath();
-    notePushEvent('boot', { took: pushPath || '', search: window.location.search.slice(0, 120) });
-    if (pushPath) {
-      history.replaceState(null, '', `${import.meta.env.BASE_URL || '/'}#${pushPath}`);
+    bootPushTap = await takePendingPushTap();
+    notePushEvent('boot', { took: bootPushTap?.path || '', search: window.location.search.slice(0, 120) });
+    if (bootPushTap) {
+      claimPushTap(bootPushTap.at); // moved for: a look that also read it does not move again
+      history.replaceState(null, '', `${import.meta.env.BASE_URL || '/'}#${bootPushTap.path}`);
     }
   }
 
@@ -311,6 +313,13 @@ import { logger } from "./utils/logger.js";
     flushTapLogsSoon();
   };
   flushTapLogsSoon(15000);
+  // Where a push's page taken on start actually landed (the router may redirect)
+  if (bootPushTap) {
+    router.isReady().then(
+      () => notePushEvent('went', { route: router.currentRoute.value?.fullPath || '', via: 'boot' }),
+      (err) => notePushEvent('go-failed', { error: String(err), via: 'boot' }),
+    );
+  }
 
   // A push tapped while the app is open: sw.js asks it to go to the push's page
   if ('serviceWorker' in navigator) {
@@ -323,7 +332,8 @@ import { logger } from "./utils/logger.js";
       // message moves nothing (that tap's own hand-off will)
       clearPendingPushTap(event.data.at).catch(() => false).then((newerWaiting) => {
         if (newerWaiting || !claimPushTap(event.data.at)) {
-          notePushEvent('stale', { path });
+          // a newer tap is waiting, or this one already moved the app (a look)
+          notePushEvent('skip', { path, why: newerWaiting ? 'newer' : 'handled' });
           return;
         }
         goToPushPage(path, 'message');
@@ -348,6 +358,7 @@ import { logger } from "./utils/logger.js";
         notePushEvent('look', { found: tap?.path || '' });
         return tap;
       },
+      skipped: (path) => notePushEvent('skip', { path, why: 'handled' }),
     });
     flushTapLogsSoon();
   };

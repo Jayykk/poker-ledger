@@ -138,8 +138,23 @@ describe('lookForPushPath (the app coming back to the front)', () => {
     lookForPushPath(go2, { delays: [0], take: async () => ({ path: '/session/s1', at: 5_000_003 }), wait: noWait });
     await flush();
     expect(go2).toHaveBeenCalledWith('/session/s1');
-    expect(claimPushTap(5_000_003)).toBe(true);
     expect(claimPushTap(5_000_001)).toBe(false);
+  });
+
+  it('one tap found both by the message and by a look moves the app once', async () => {
+    // main.js: the message for this tap moved the app…
+    expect(claimPushTap(6_000_001)).toBe(true);
+    // …and a look that read the same copy before it was cleared turns it up too
+    const go = vi.fn();
+    const skipped = vi.fn();
+    lookForPushPath(go, {
+      delays: [0], take: async () => ({ path: '/mystery-draw/g1', at: 6_000_001 }), skipped, wait: noWait,
+    });
+    await flush();
+    expect(go).not.toHaveBeenCalled();
+    expect(skipped).toHaveBeenCalledWith('/mystery-draw/g1');
+    // the reverse order: a look moved it, the message is skipped
+    expect(claimPushTap(6_000_001)).toBe(false);
   });
 
   it('the app stops looking before sw.js gives up waiting and loads the page itself', () => {
