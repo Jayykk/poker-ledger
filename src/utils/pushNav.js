@@ -66,18 +66,19 @@ export async function clearPendingPushTap(at, { cacheStorage = globalThis.caches
 /** Just the page of takePendingPushTap(). */
 export const takePendingPushPath = async (o) => (await takePendingPushTap(o))?.path || null;
 
-// The newest tap the app has already moved for (by the sw's message or a
-// look): a slower look that turns up an older tap must not move it back.
+// The newest tap the app has already moved for (on start, by the sw's
+// message or by a look): a slower look that turns up an older tap must not
+// move it back, and one tap found two ways (message + look) moves it once.
 let newestTapAt = 0;
 
 /**
- * Whether the app should move for this tap: no newer one has moved it yet.
- * Marks it as the newest when it does.
+ * Whether the app should move for this tap: neither it nor a newer one has
+ * moved it yet. Marks it as the newest when it does.
  * @param {number} [at] The tap's time (0 / unknown: always).
  */
 export function claimPushTap(at) {
   const t = Number(at) || 0;
-  if (t && t < newestTapAt) return false;
+  if (t && t <= newestTapAt) return false;
   newestTapAt = Math.max(newestTapAt, t);
   return true;
 }
@@ -96,13 +97,15 @@ export const PUSH_NAV_RETRY_MS = [0, 300, 800, 1500, 2500, 3500];
  *
  * @param {(path: string) => void} go
  * @param {{delays?: number[], take?: () => Promise<?({path: string, at: number}|string)>,
- *   wait?: (ms: number) => Promise<void>}} [o] For tests.
+ *   skipped?: (path: string) => void, wait?: (ms: number) => Promise<void>}} [o]
+ *   skipped: a page found that the app already moved for (or for a newer tap).
  * @return {() => void} Stops looking.
  */
 let current = 0;
 export function lookForPushPath(go, {
   delays = PUSH_NAV_RETRY_MS,
   take = () => takePendingPushTap(),
+  skipped = () => {},
   wait = (ms) => new Promise((r) => setTimeout(r, ms)),
 } = {}) {
   const run = ++current;
@@ -117,6 +120,7 @@ export function lookForPushPath(go, {
       if (tap?.path) {
         if (run === current) current += 1; // the page is found: stop looking
         if (claimPushTap(tap.at)) go(tap.path);
+        else skipped(tap.path);
         return;
       }
     }

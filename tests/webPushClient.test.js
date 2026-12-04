@@ -241,7 +241,7 @@ describe('service worker', () => {
     expect(main).not.toContain("takePendingPushPath().catch");
     expect(main).toContain("lookForPushPath((path) => goToPushPage(path, 'look')");
     expect(main).toContain('navigator.serviceWorker.startMessages()');
-    expect(main).toMatch(/const pushPath = await takePendingPushPath\(\)/);
+    expect(main).toContain('bootPushTap = await takePendingPushTap()');
     expect(main).toMatch(/const lookOnReturn = [\s\S]*lookForPushPath\(/);
     expect(main).toContain("document.addEventListener('visibilitychange', lookOnReturn)");
     expect(main).toContain("window.addEventListener('pageshow', lookOnReturn)");
