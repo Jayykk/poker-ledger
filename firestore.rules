@@ -377,15 +377,18 @@ service cloud.firestore {
       // 活動邀請: the people a write adds to invitedUids must all be the
       // writer's own 牌友 (userTitles pals, written by Cloud Functions only).
       // Someone invited sees the event in their lobby, so without this anyone
-      // could put an event in front of strangers.
+      // could put an event in front of strangers. The write also names its
+      // author (updatedBy): the invite push is from them, and goes to their
+      // 牌友 (handlers/push.js), so nobody invites under another name.
       function newInvites() {
         return request.resource.data.get('invitedUids', []).toSet()
           .difference(resource.data.get('invitedUids', []).toSet());
       }
       function invitesArePals() {
         return newInvites().size() == 0 ||
-          get(/databases/$(database)/documents/userTitles/$(request.auth.uid))
-            .data.pals.toSet().hasAll(newInvites());
+          (request.resource.data.updatedBy == request.auth.uid &&
+           get(/databases/$(database)/documents/userTitles/$(request.auth.uid))
+             .data.pals.toSet().hasAll(newInvites()));
       }
       // Host/admin may change anything (the host's invites: 牌友 only). Any
       // other authenticated user may update ONLY the per-period rosters (RSVP join/cancel) via `periods` +
@@ -403,8 +406,7 @@ service cloud.firestore {
                           request.resource.data.participantUids,
                           request.auth.uid)) ||
         // 活動邀請: someone signed up invites more people. invitedUids only
-        // grows, the write names its author (updatedBy), who the invite
-        // push is from, and the people added are the author's own 牌友.
+        // grows, and the people added are the author's own 牌友.
         (request.auth.uid in resource.data.participantUids
          && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['invitedUids', 'updatedBy', 'updatedAt'])

@@ -601,6 +601,11 @@ describe('sessions (live event layer)', () => {
       invitedUids: arrayUnion('erin'), updatedBy: ALICE, updatedAt: new Date(),
     }));
     await assertFails(updateDoc(evt(aliceDb()), { invitedUids: ['erin'], name: 'renamed' }));
+    // the host too invites under their own name: not Bob's, and not nobody's
+    await assertFails(updateDoc(evt(aliceDb()), {
+      invitedUids: arrayUnion(CHARLIE), updatedBy: BOB, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(aliceDb()), { invitedUids: arrayUnion(CHARLIE) }));
     // the host's other edits don't look at the list; the ones already on it stay
     await assertSucceeds(updateDoc(evt(aliceDb()), { invitedUids: [CHARLIE], updatedBy: ALICE }));
     await assertSucceeds(updateDoc(evt(aliceDb()), { name: 'renamed' }));
