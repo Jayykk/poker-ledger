@@ -119,6 +119,9 @@ beforeEach(async () => {
 
     await setDoc(doc(db, 'users', ALICE), { name: 'Alice' });
     await setDoc(doc(db, 'users', BOB), { name: 'Bob' });
+    // 牌友圈 (written by Cloud Functions): who each may invite to an event
+    await setDoc(doc(db, 'userTitles', ALICE), { pals: [BOB, CHARLIE, 'dave'] });
+    await setDoc(doc(db, 'userTitles', BOB), { pals: [ALICE, CHARLIE, 'dave'] });
 
     // Live event (Session v2 — periods): Alice hosts, scheduling.
     await setDoc(doc(db, 'sessions', 'evt-1'), {
@@ -454,6 +457,10 @@ describe('sessions (live event layer)', () => {
     await assertFails(getDocs(collection(bobDb(), 'sessions')));
   });
 
+  it('admins list every event, also ones from before invites (no invitedUids field)', async () => {
+    await assertSucceeds(getDocs(collection(adminDb(), 'sessions')));
+  });
+
   it('hosts can LIST their own events', async () => {
     await assertSucceeds(getDocs(
       query(collection(aliceDb(), 'sessions'), where('hostUid', '==', ALICE))
@@ -554,6 +561,121 @@ describe('sessions (live event layer)', () => {
       status: 'active',
       currentSlotIndex: 0,
       activeSlot: { id: 'pA', type: 'cash', gameId: 'g1' },
+    }));
+  });
+
+  it('活動邀請: someone signed up adds to invitedUids under their own name; the list never shrinks', async () => {
+    const { arrayUnion, arrayRemove } = await import('firebase/firestore');
+    const evt = (db) => doc(db, 'sessions', 'evt-joined');
+    // Bob is signed up: he invites Charlie
+    await assertSucceeds(updateDoc(evt(bobDb()), {
+      invitedUids: arrayUnion(CHARLIE), updatedBy: BOB, updatedAt: new Date(),
+    }));
+    // not under someone else's name, not with other fields, and nobody is taken off
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: arrayUnion('dave'), updatedBy: ALICE, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: arrayUnion('dave'), updatedBy: BOB, name: 'spam', updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: arrayRemove(CHARLIE), updatedBy: BOB, updatedAt: new Date(),
+    }));
+    // each person once: repeats would pass as "nobody new" and bloat the list
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: [CHARLIE, CHARLIE], updatedBy: BOB, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(aliceDb()), { invitedUids: [CHARLIE, CHARLIE] }));
+    // Charlie isn't signed up: he invites nobody
+    await assertFails(updateDoc(evt(charlieDb()), {
+      invitedUids: arrayUnion('dave'), updatedBy: CHARLIE, updatedAt: new Date(),
+    }));
+    // the host invites as part of "anything"
+    await assertSucceeds(updateDoc(evt(aliceDb()), {
+      invitedUids: arrayUnion('dave'), updatedBy: ALICE, updatedAt: new Date(),
+    }));
+    // once the event is over nobody is invited to it, by a player or the host
+    await assertSucceeds(updateDoc(evt(aliceDb()), { status: 'completed' }));
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: arrayUnion(ALICE), updatedBy: BOB, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(aliceDb()), {
+      invitedUids: arrayUnion(BOB), updatedBy: ALICE, updatedAt: new Date(),
+    }));
+  });
+
+  it('活動邀請: only the writer\'s own 牌友 can be put on invitedUids, by a player or the host', async () => {
+    const { arrayUnion } = await import('firebase/firestore');
+    const evt = (db) => doc(db, 'sessions', 'evt-joined');
+    // erin is nobody's 牌友: not alone, and not slipped in beside one
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: arrayUnion('erin'), updatedBy: BOB, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: arrayUnion(CHARLIE, 'erin'), updatedBy: BOB, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(aliceDb()), {
+      invitedUids: arrayUnion('erin'), updatedBy: ALICE, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(aliceDb()), { invitedUids: ['erin'], name: 'renamed' }));
+    // the host too invites under their own name: not Bob's, and not nobody's
+    await assertFails(updateDoc(evt(aliceDb()), {
+      invitedUids: arrayUnion(CHARLIE), updatedBy: BOB, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(aliceDb()), { invitedUids: arrayUnion(CHARLIE) }));
+    // the host's other edits don't look at the list; the ones already on it stay
+    await assertSucceeds(updateDoc(evt(aliceDb()), { invitedUids: [CHARLIE], updatedBy: ALICE }));
+    await assertSucceeds(updateDoc(evt(aliceDb()), { name: 'renamed' }));
+    // the list only grows for the host too (taken off and put back, someone
+    // would get the invite push again), and a decline is the person's own
+    await assertFails(updateDoc(evt(aliceDb()), { invitedUids: [] }));
+    await assertFails(updateDoc(evt(aliceDb()), { invitedUids: ['dave'], updatedBy: ALICE }));
+    await assertSucceeds(updateDoc(evt(aliceDb()), { invitedUids: [CHARLIE, 'dave'], updatedBy: ALICE }));
+    await assertSucceeds(updateDoc(evt(charlieDb()), { declinedUids: [CHARLIE], updatedAt: new Date() }));
+    await assertFails(updateDoc(evt(aliceDb()), { declinedUids: [] }));
+    await assertFails(updateDoc(evt(aliceDb()), { declinedUids: [CHARLIE, BOB] }));
+    await assertSucceeds(updateDoc(evt(aliceDb()), { declinedUids: [CHARLIE, ALICE] }));
+    // someone with no 牌友 doc invites nobody: Charlie hosts his own event
+    await assertSucceeds(setDoc(doc(charlieDb(), 'sessions', 'evt-charlie'), {
+      hostUid: CHARLIE, status: 'scheduling', periods: [], participantUids: [],
+    }));
+    await assertFails(updateDoc(doc(charlieDb(), 'sessions', 'evt-charlie'), {
+      invitedUids: arrayUnion(BOB), updatedBy: CHARLIE,
+    }));
+  });
+
+  it('活動邀請: an event is not created with people already invited', async () => {
+    await assertFails(setDoc(doc(aliceDb(), 'sessions', 'evt-new'), {
+      hostUid: ALICE, status: 'scheduling', periods: [], participantUids: [], invitedUids: [BOB],
+    }));
+    // nor with someone already marked as declined (a later invite would be hidden from them)
+    await assertFails(setDoc(doc(aliceDb(), 'sessions', 'evt-new'), {
+      hostUid: ALICE, status: 'scheduling', periods: [], participantUids: [], declinedUids: [BOB],
+    }));
+    await assertSucceeds(setDoc(doc(aliceDb(), 'sessions', 'evt-new'), {
+      hostUid: ALICE, status: 'scheduling', periods: [], participantUids: [], invitedUids: [], declinedUids: [],
+    }));
+  });
+
+  it('活動邀請: the invited list the event; they decline only for themselves', async () => {
+    const { arrayUnion } = await import('firebase/firestore');
+    const evt = (db) => doc(db, 'sessions', 'evt-joined');
+    await assertSucceeds(updateDoc(evt(aliceDb()), { invitedUids: [CHARLIE], updatedBy: ALICE }));
+    await assertSucceeds(getDocs(
+      query(collection(charlieDb(), 'sessions'), where('invitedUids', 'array-contains', CHARLIE))
+    ));
+    await assertFails(getDocs(
+      query(collection(charlieDb(), 'sessions'), where('invitedUids', 'array-contains', BOB))
+    ));
+    // nobody declines an invite they don't have (it would hide one sent later)
+    await assertFails(updateDoc(evt(bobDb()), { declinedUids: arrayUnion(BOB), updatedAt: new Date() }));
+    // declining for someone else is rejected; for oneself it's fine
+    await assertFails(updateDoc(evt(charlieDb()), { declinedUids: arrayUnion(BOB), updatedAt: new Date() }));
+    await assertSucceeds(updateDoc(evt(charlieDb()), { declinedUids: arrayUnion(CHARLIE), updatedAt: new Date() }));
+    await assertFails(updateDoc(evt(charlieDb()), { declinedUids: [CHARLIE, CHARLIE], updatedAt: new Date() }));
+    // and a decline can't carry anything else
+    await assertFails(updateDoc(evt(bobDb()), {
+      declinedUids: arrayUnion(BOB), invitedUids: [], updatedAt: new Date(),
     }));
   });
 

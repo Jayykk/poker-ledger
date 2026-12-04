@@ -184,6 +184,13 @@
                       ? $t('session.done')
                       : $t('session.queued') }}
                 </span>
+                <span
+                  v-if="isInvited(evt, user?.uid)"
+                  class="px-2 py-0.5 rounded text-xs font-bold bg-sky-600/50 text-sky-100"
+                  data-test="invited-badge"
+                >
+                  {{ $t('session.invite.badge') }}
+                </span>
               </div>
               <div class="text-xs text-gray-400 mt-1">
                 👥 {{ (evt.participantUids || []).length }} · 🗓️ {{ (evt.periods || []).length }}
@@ -511,6 +518,7 @@ import { rateFromBuyIn, formatRate } from '../utils/buyInRate.js';
 import { useTournamentClock } from '../composables/useTournamentClock.js';
 import { useTableTemplates } from '../composables/useTableTemplates.js';
 import { useSessions, sortSessions, MY_SESSIONS_LIMIT } from '../composables/useSessions.js';
+import { isInvited } from '../utils/sessionFlow.js';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -566,7 +574,10 @@ const selectedGameType = ref(null);
 const selectedTemplate = ref(null);
 const { createSession: createTournamentSession } = useTournamentClock();
 const { listenTemplates } = useTableTemplates();
-const { listenMySessions, listenJoinedSessions, myHostedSessions, myJoinedSessions } = useSessions();
+const {
+  listenMySessions, listenJoinedSessions, listenInvitedSessions,
+  myHostedSessions, myJoinedSessions, myInvitedSessions,
+} = useSessions();
 
 // Live events (Session layer): both the ones I host and the ones I've joined.
 // The lists live in useSessions' module-level cache so revisiting the lobby
@@ -574,7 +585,9 @@ const { listenMySessions, listenJoinedSessions, myHostedSessions, myJoinedSessio
 // the first snapshot (which shoved the layout — the "lobby flash").
 const allMySessions = computed(() => {
   const byId = new Map();
-  for (const s of [...myHostedSessions.value, ...myJoinedSessions.value]) byId.set(s.id, s);
+  // 邀請中: events a 牌友 invited me to that I haven't answered
+  const invited = myInvitedSessions.value.filter((s) => isInvited(s, user.value?.uid));
+  for (const s of [...invited, ...myHostedSessions.value, ...myJoinedSessions.value]) byId.set(s.id, s);
   return [...byId.values()];
 });
 // Ended events are hidden here — they live in /session-history instead.
@@ -586,6 +599,7 @@ const endedSessionsCount = computed(() =>
 );
 let unsubMySessions = null;
 let unsubJoinedSessions = null;
+let unsubInvitedSessions = null;
 
 // Tournament picker: my templates first, then the built-ins
 const allTemplateOptions = computed(() => {
@@ -854,6 +868,7 @@ onMounted(async () => {
   // and shoved the layout.
   unsubMySessions = listenMySessions();
   unsubJoinedSessions = listenJoinedSessions();
+  unsubInvitedSessions = listenInvitedSessions();
 
   await gameStore.loadMyRooms();
 
@@ -867,6 +882,10 @@ onUnmounted(() => {
   if (unsubMySessions) {
     unsubMySessions();
     unsubMySessions = null;
+  }
+  if (unsubInvitedSessions) {
+    unsubInvitedSessions();
+    unsubInvitedSessions = null;
   }
   if (unsubJoinedSessions) {
     unsubJoinedSessions();

@@ -80,6 +80,12 @@ const COPY = {
     finalBody: '還剩 {left} 個信封，目前最大一包 {max}',
     drawOpenTitle: '🎰 抽獎開始！',
     drawOpenBody: '你手上有 {n} 次機會，最大獎 {max} 還在',
+    inviteTitle: '🎟️ {inviter} 邀請你來打牌',
+    inviteTitleNoName: '🎟️ 你收到一場牌局邀請',
+    inviteBody: [
+      '{event}，進來看看要不要報名',
+      '{event}，位子幫你留著，來看看 👀',
+    ],
   },
   'zh-CN': {
     tableOpenCash: [
@@ -122,6 +128,12 @@ const COPY = {
     finalBody: '还剩 {left} 个信封，目前最大一包 {max}',
     drawOpenTitle: '🎰 抽奖开始！',
     drawOpenBody: '你手上有 {n} 次机会，最大奖 {max} 还在',
+    inviteTitle: '🎟️ {inviter} 邀请你来打牌',
+    inviteTitleNoName: '🎟️ 你收到一场牌局邀请',
+    inviteBody: [
+      '{event}，进来看看要不要报名',
+      '{event}，位子帮你留着，来看看 👀',
+    ],
   },
   'en': {
     tableOpenCash: [
@@ -164,6 +176,12 @@ const COPY = {
     finalBody: '{left} envelopes left. Biggest one: {max}',
     drawOpenTitle: '🎰 The draw is open!',
     drawOpenBody: 'You have {n} to draw, and the {max} prize is still in there',
+    inviteTitle: '🎟️ {inviter} invited you to play',
+    inviteTitleNoName: '🎟️ You\'re invited to a game',
+    inviteBody: [
+      '{event}. Take a look and sign up if you\'re in',
+      '{event}. There\'s a seat with your name on it 👀',
+    ],
   },
   'ja': {
     tableOpenCash: [
@@ -206,6 +224,12 @@ const COPY = {
     finalBody: '封筒は残り {left} 枚、残りの最高額は {max}',
     drawOpenTitle: '🎰 抽選スタート！',
     drawOpenBody: 'あなたは {n} 回引けます、最高賞 {max} はまだ残ってます',
+    inviteTitle: '🎟️ {inviter} からポーカーのお誘い',
+    inviteTitleNoName: '🎟️ ポーカーのお誘いが届きました',
+    inviteBody: [
+      '{event}、参加するかチェックしてみて',
+      '{event}、席を空けて待ってます 👀',
+    ],
   },
 };
 
@@ -273,4 +297,36 @@ export function knockoutMessage({
 export function drawOpenMessage({ locale, n, max }) {
   const c = copyOf(locale);
   return { title: c.drawOpenTitle, body: fill(c.drawOpenBody, { n, max: money(max) }) };
+}
+
+/**
+ * When an event starts, as a push says it: '12/6 19:30' on the Taipei clock
+ * (where the app's players are; a push has no device time zone to go by).
+ *
+ * @param {number} ms Unix millis.
+ * @return {string} '' when unknown.
+ */
+export function eventWhen(ms) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  const d = new Date(n + 8 * 3600 * 1000);
+  const pad = (v) => String(v).padStart(2, '0');
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+/**
+ * 活動邀請: a 牌友 invited me to an event.
+ *
+ * @param {{locale?: string, inviter?: string, eventName?: string, dateTimeMs?: number,
+ *   random?: function}} o
+ * @return {{title: string, body: string}}
+ */
+export function inviteMessage({ locale, inviter = '', eventName = '', dateTimeMs = 0, random = Math.random }) {
+  const c = copyOf(locale);
+  const name = String(inviter || '').trim();
+  const event = [String(eventName || '').trim() || c.tableFallback, eventWhen(dateTimeMs)].filter(Boolean).join(' · ');
+  return {
+    title: name ? fill(c.inviteTitle, { inviter: name }) : c.inviteTitleNoName,
+    body: fill(pick(c.inviteBody, random), { event }),
+  };
 }

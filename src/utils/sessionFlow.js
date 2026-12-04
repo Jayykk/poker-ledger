@@ -76,6 +76,64 @@ export function isParticipant(session, uid) {
   return (session.periods || []).some((p) => periodRosterUids(p).includes(uid));
 }
 
+// ── 邀請牌友 ─────────────────────────────────────────────────────────
+// sessions.invitedUids: everyone ever invited (it only grows);
+// sessions.declinedUids: the ones who said no. Signing up needs no invite.
+
+const uidList = (v) => (Array.isArray(v) ? v.filter((uid) => typeof uid === 'string' && uid) : []);
+
+/** May this uid invite people? The host and anyone signed up, until it ends. */
+export function canInvite(session, uid) {
+  if (!session || !uid || session.status === 'completed') return false;
+  return isHost(session, uid) || isParticipant(session, uid);
+}
+
+/**
+ * Invited people who haven't answered: not signed up, not declined (and
+ * never the host).
+ * @return {Array<string>} uids
+ */
+export function pendingInvitees(session) {
+  if (!session) return [];
+  const declined = new Set(uidList(session.declinedUids));
+  return [...new Set(uidList(session.invitedUids))]
+    .filter((uid) => uid !== session.hostUid && !declined.has(uid) && !isParticipant(session, uid));
+}
+
+/** Is this uid holding an open invite to an event that is still on? */
+export function isInvited(session, uid) {
+  if (!session || !uid || session.status === 'completed') return false;
+  return pendingInvitees(session).includes(uid);
+}
+
+/**
+ * My 牌友 as the invite picker lists them: 'joined' (signed up, or the
+ * host), 'invited' (already on the list, whatever they answered) or 'free'.
+ * @param {Object} session
+ * @param {Array<string>} pals uids
+ * @return {Array<{uid: string, state: string}>}
+ */
+export function inviteCandidates(session, pals) {
+  const invited = new Set(uidList(session?.invitedUids));
+  return [...new Set(uidList(pals))].map((uid) => {
+    if (isHost(session, uid) || isParticipant(session, uid)) return { uid, state: 'joined' };
+    return { uid, state: invited.has(uid) ? 'invited' : 'free' };
+  });
+}
+
+/**
+ * Who signed up for the latest other event in a list (the picker's 上一場的人).
+ * @param {Array<Object>} sessions Events I host or joined.
+ * @param {string} exceptId The event being invited to.
+ * @return {Array<string>} uids
+ */
+export function lastEventParticipants(sessions, exceptId) {
+  const others = (sessions || []).filter((s) => s && s.id !== exceptId && uidList(s.participantUids).length);
+  if (!others.length) return [];
+  const latest = others.reduce((a, b) => ((b.dateTimeMs || 0) > (a.dateTimeMs || 0) ? b : a));
+  return uidList(latest.participantUids);
+}
+
 // ── Active period → route ────────────────────────────────────────────
 
 /**

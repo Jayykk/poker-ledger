@@ -889,7 +889,24 @@
     "tableOpen": "The table is open, take your seat any time",
     "signedUp": "Signed up",
     "createShort": "New",
-    "noActiveEvents": "No events in progress"
+    "noActiveEvents": "No events in progress",
+    "invite": {
+      "button": "Invite poker pals",
+      "title": "Invite poker pals",
+      "hint": "You can invite your poker pals (people you have played with). They get a notification and see this event in their lobby.",
+      "empty": "No pals to invite yet. People you have played with show up here. For anyone else, use \"Share to Group\".",
+      "lastEvent": "Last event's players ({n})",
+      "send": "Send invites ({n})",
+      "sent": "Invited {n}",
+      "stateInvited": "Invited",
+      "unknown": "Pal",
+      "pending": "Invited, no reply yet ({n})",
+      "bannerTitle": "🎟️ You're invited to this event",
+      "bannerHint": "Tick the periods you want below to sign up",
+      "decline": "Not this time",
+      "declined": "Got it: not this time",
+      "badge": "Invited"
+    }
   },
   "expense": {
     "title": "Shared expenses",

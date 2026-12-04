@@ -889,7 +889,24 @@
     "tableOpen": "牌桌已开，随时可以入座",
     "signedUp": "已报名",
     "createShort": "创建",
-    "noActiveEvents": "目前没有进行中的活动"
+    "noActiveEvents": "目前没有进行中的活动",
+    "invite": {
+      "button": "邀请牌友",
+      "title": "邀请牌友",
+      "hint": "能邀请的是你的牌友圈（一起打过牌的人）。对方会收到推送，也会在大厅看到这场活动。",
+      "empty": "还没有可以邀请的牌友。一起打过牌的人会出现在这里，其他人请用「分享至群组」。",
+      "lastEvent": "上一场的人（{n}）",
+      "send": "发出邀请（{n}）",
+      "sent": "已邀请 {n} 人",
+      "stateInvited": "已邀请",
+      "unknown": "牌友",
+      "pending": "已邀请・未回复（{n}）",
+      "bannerTitle": "🎟️ 你收到这场活动的邀请",
+      "bannerHint": "勾选下面想参加的时段就能报名",
+      "decline": "这次不去",
+      "declined": "已回复这次不去",
+      "badge": "邀请中"
+    }
   },
   "expense": {
     "title": "垫付分账",

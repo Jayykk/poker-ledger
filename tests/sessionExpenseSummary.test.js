@@ -44,6 +44,10 @@ vi.mock('../src/composables/useSessions.js', () => ({
     listenGameStatus: vi.fn(() => () => {}),
     isGameLive: vi.fn(async () => false),
     hasNextSlot: vi.fn(() => false),
+    inviteToSession: vi.fn(),
+    declineInvite: vi.fn(),
+    myHostedSessions: ref([]),
+    myJoinedSessions: ref([]),
   }),
 }));
 vi.mock('../src/composables/useLiff.js', () => ({

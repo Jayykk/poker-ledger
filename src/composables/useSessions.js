@@ -19,7 +19,7 @@ import { ref, computed, onUnmounted } from 'vue';
 import { db } from '../firebase-init.js';
 import {
   collection, doc, getDoc, setDoc, updateDoc, deleteDoc,
-  onSnapshot, serverTimestamp, runTransaction, query, where,
+  onSnapshot, serverTimestamp, runTransaction, query, where, arrayUnion,
 } from 'firebase/firestore';
 import { useAuthStore } from '../store/modules/auth.js';
 import { useGameStore } from '../store/modules/game.js';
@@ -54,6 +54,8 @@ export function sortSessions(list) {
 // lets the lobby render it instantly and refresh silently.
 const myHostedSessions = ref([]);
 const myJoinedSessions = ref([]);
+// Events I'm invited to (invitedUids), whatever I answered
+const myInvitedSessions = ref([]);
 let mySessionsCacheUid = null;
 
 /** Drop the cached lists when a different user signs in. */
@@ -62,6 +64,7 @@ function syncMySessionsCacheUser(uid) {
   mySessionsCacheUid = uid;
   myHostedSessions.value = [];
   myJoinedSessions.value = [];
+  myInvitedSessions.value = [];
 }
 
 export function useSessions() {
@@ -249,6 +252,50 @@ export function useSessions() {
       const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       myJoinedSessions.value = list;
       if (callback) callback(list);
+    });
+  }
+
+  /**
+   * Sessions this user was invited to (raw, unsorted; also the ones they
+   * declined or signed up for). Snapshots land in `myInvitedSessions`.
+   */
+  function listenInvitedSessions(callback) {
+    const u = authStore.user;
+    if (!u) return () => {};
+    syncMySessionsCacheUser(u.uid);
+    const q = query(collection(db, 'sessions'), where('invitedUids', 'array-contains', u.uid));
+    return onSnapshot(q, (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      myInvitedSessions.value = list;
+      if (callback) callback(list);
+    }, (err) => console.warn('[sessions] invited list failed', err?.code || err));
+  }
+
+  // ── 邀請牌友 ─────────────────────────────────────────
+  /**
+   * Put people on the event's invite list (the host, or anyone signed up).
+   * The list only grows; updatedBy says who invited (the push is from them,
+   * and goes only to their own 牌友: functions handlers/push.js).
+   * @return {Promise<number>} how many uids were sent
+   */
+  async function inviteToSession(id, uids = []) {
+    const u = requireUser();
+    const list = [...new Set(uids)].filter((uid) => typeof uid === 'string' && uid && uid !== u.uid);
+    if (!list.length) return 0;
+    await updateDoc(doc(db, 'sessions', id), {
+      invitedUids: arrayUnion(...list),
+      updatedBy: u.uid,
+      updatedAt: serverTimestamp(),
+    });
+    return list.length;
+  }
+
+  /** Say no to an invite: the event leaves my lobby. */
+  async function declineInvite(id) {
+    const u = requireUser();
+    await updateDoc(doc(db, 'sessions', id), {
+      declinedUids: arrayUnion(u.uid),
+      updatedAt: serverTimestamp(),
     });
   }
 
@@ -560,6 +607,10 @@ export function useSessions() {
     listenJoinedSessions,
     myHostedSessions,
     myJoinedSessions,
+    listenInvitedSessions,
+    myInvitedSessions,
+    inviteToSession,
+    declineInvite,
     listenGameStatus,
     isGameLive,
     hasNextSlot,

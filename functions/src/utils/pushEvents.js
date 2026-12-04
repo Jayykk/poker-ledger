@@ -203,3 +203,64 @@ export function drawHolders(game) {
   }
   return [...counts].map(([uid, n]) => ({ uid, n }));
 }
+
+// ── 活動邀請 ─────────────────────────────────────────────────────────
+
+/**
+ * Who a session update newly invited, and who invited them. invitedUids only
+ * grows (the rules; declining goes to declinedUids), so nobody is told twice
+ * about one event. Nothing once the event is over.
+ *   inviter: updatedBy (the rules make a player's invite carry their own
+ *     uid), else the host; they must be the host or signed up.
+ *   uids: not the inviter, not the host, not anyone already signed up.
+ * The caller still keeps only the inviter's 牌友 (invitePals).
+ *
+ * @param {?object} before sessions/{id} before.
+ * @param {?object} after sessions/{id} after.
+ * @return {{inviterUid: ?string, uids: Array<string>}}
+ */
+export function newlyInvited(before, after) {
+  const none = { inviterUid: null, uids: [] };
+  if (!before || !after || after.status === 'completed') return none;
+  const had = new Set(Array.isArray(before.invitedUids) ? before.invitedUids : []);
+  const added = (Array.isArray(after.invitedUids) ? after.invitedUids : [])
+    .filter((uid) => typeof uid === 'string' && uid && !had.has(uid));
+  if (!added.length) return none;
+  const inviterUid = editorOf(after) || after.hostUid || null;
+  const joined = new Set(after.participantUids || []);
+  if (!inviterUid || (inviterUid !== after.hostUid && !joined.has(inviterUid))) return none;
+  const uids = [...new Set(added)].filter((uid) => uid !== inviterUid && uid !== after.hostUid && !joined.has(uid));
+  return { inviterUid, uids };
+}
+
+/**
+ * The invited people who are the inviter's 牌友: an invite pushes to nobody
+ * else. The rules hold invitedUids to the writer's 牌友 too; this is checked
+ * again against updatedBy, which a host's write could name anyone in.
+ *
+ * @param {Array<string>} uids Newly invited.
+ * @param {?Array<string>} pals The inviter's userTitles pals.
+ * @return {Array<string>}
+ */
+export function invitePals(uids, pals) {
+  const circle = new Set(Array.isArray(pals) ? pals : []);
+  return (uids || []).filter((uid) => circle.has(uid));
+}
+
+/**
+ * The inviter's name as the event knows it: the host's, else their roster
+ * entry ('' when neither).
+ *
+ * @param {?object} session sessions/{id}.
+ * @param {?string} uid The inviter.
+ * @return {string}
+ */
+export function inviterName(session, uid) {
+  if (!session || !uid) return '';
+  if (uid === session.hostUid && session.hostName) return String(session.hostName);
+  for (const p of session.periods || []) {
+    const entry = (p?.roster || []).find((r) => r && r.uid === uid);
+    if (entry?.name) return String(entry.name);
+  }
+  return '';
+}

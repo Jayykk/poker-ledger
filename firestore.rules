@@ -364,24 +364,88 @@ service cloud.firestore {
       allow list: if isAuthenticated() && (
         resource.data.hostUid == request.auth.uid ||
         request.auth.uid in resource.data.participantUids ||
-        isAdmin()
+        isAdmin() ||
+        // 活動邀請: the people invited see it in their lobby
+        // (query: invitedUids array-contains uid). Last: events from before
+        // invites have no such field, and reading it must not get in the way
+        // of the checks above.
+        request.auth.uid in resource.data.invitedUids
       );
+      // 活動邀請: an event is created without invites (they are sent from its
+      // page afterwards, where the checks below apply) and without anyone
+      // marked as having declined (that would hide a later invite from them)
       allow create: if isAuthenticated() &&
-        request.resource.data.hostUid == request.auth.uid;
-      // Host/admin may change anything. Any other authenticated user may update
-      // ONLY the per-period rosters (RSVP join/cancel) via `periods` +
-      // `participantUids` — not status, name, etc. RSVP writes additionally may
+        request.resource.data.hostUid == request.auth.uid &&
+        request.resource.data.get('invitedUids', []).size() == 0 &&
+        request.resource.data.get('declinedUids', []).size() == 0;
+      // 活動邀請: the people a write adds to invitedUids must all be the
+      // writer's own 牌友 (userTitles pals, written by Cloud Functions only).
+      // Someone invited sees the event in their lobby, so without this anyone
+      // could put an event in front of strangers. The write also names its
+      // author (updatedBy): the invite push is from them, and goes to their
+      // 牌友 (handlers/push.js), so nobody invites under another name.
+      function newInvites() {
+        return request.resource.data.get('invitedUids', []).toSet()
+          .difference(resource.data.get('invitedUids', []).toSet());
+      }
+      // A list of uids, each once, of a sane size: checked on every write of
+      // either list (repeats would pass the set checks and bloat the doc)
+      function uidList(l) {
+        return l is list && l.size() <= 200 && l.toSet().size() == l.size();
+      }
+      // The list only grows, for the host too: someone taken off and put
+      // back would be new again, and get the invite push a second time. And
+      // whether someone declined is theirs alone to say.
+      function invitesKept() {
+        return uidList(request.resource.data.get('invitedUids', [])) &&
+          uidList(request.resource.data.get('declinedUids', [])) &&
+          request.resource.data.get('invitedUids', []).toSet()
+            .hasAll(resource.data.get('invitedUids', [])) &&
+          onlySelfDelta(resource.data.get('declinedUids', []),
+                        request.resource.data.get('declinedUids', []),
+                        request.auth.uid);
+      }
+      function invitesArePals() {
+        return newInvites().size() == 0 ||
+          (request.resource.data.updatedBy == request.auth.uid &&
+           // not to an event that is over
+           resource.data.status != 'completed' &&
+           get(/databases/$(database)/documents/userTitles/$(request.auth.uid))
+             .data.pals.toSet().hasAll(newInvites()));
+      }
+      // Host/admin may change anything (the host's invites: 牌友 only, and
+      // the invite / declined lists as above). Any other authenticated user
+      // may update ONLY the per-period rosters (RSVP join/cancel) via
+      // `periods` + `participantUids` — not status, name, etc. RSVP writes additionally may
       // not add/remove periods, and may only add/remove the caller themselves
       // from the participant roster. (Per-entry roster contents inside
       // `periods` can't be validated in rules — full enforcement needs a CF.)
       allow update: if isAuthenticated() && (
-        resource.data.hostUid == request.auth.uid ||
+        (resource.data.hostUid == request.auth.uid && invitesKept() && invitesArePals()) ||
         isAdmin() ||
         (request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['periods', 'participantUids', 'updatedAt'])
          && request.resource.data.periods.size() == resource.data.periods.size()
          && onlySelfDelta(resource.data.participantUids,
                           request.resource.data.participantUids,
+                          request.auth.uid)) ||
+        // 活動邀請: someone signed up invites more people. invitedUids only
+        // grows, and the people added are the author's own 牌友.
+        (request.auth.uid in resource.data.participantUids
+         && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['invitedUids', 'updatedBy', 'updatedAt'])
+         && request.resource.data.updatedBy == request.auth.uid
+         && uidList(request.resource.data.invitedUids)
+         && request.resource.data.invitedUids.hasAll(resource.data.get('invitedUids', []))
+         && invitesArePals()) ||
+        // Declining an invite (or taking that back): only oneself, and only
+        // someone invited (a decline ahead of time would hide a later invite)
+        (request.auth.uid in resource.data.get('invitedUids', [])
+         && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['declinedUids', 'updatedAt'])
+         && uidList(request.resource.data.declinedUids)
+         && onlySelfDelta(resource.data.get('declinedUids', []),
+                          request.resource.data.declinedUids,
                           request.auth.uid))
       );
       allow delete: if isAuthenticated() &&
