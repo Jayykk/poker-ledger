@@ -457,6 +457,10 @@ describe('sessions (live event layer)', () => {
     await assertFails(getDocs(collection(bobDb(), 'sessions')));
   });
 
+  it('admins list every event, also ones from before invites (no invitedUids field)', async () => {
+    await assertSucceeds(getDocs(collection(adminDb(), 'sessions')));
+  });
+
   it('hosts can LIST their own events', async () => {
     await assertSucceeds(getDocs(
       query(collection(aliceDb(), 'sessions'), where('hostUid', '==', ALICE))
@@ -644,8 +648,12 @@ describe('sessions (live event layer)', () => {
     await assertFails(setDoc(doc(aliceDb(), 'sessions', 'evt-new'), {
       hostUid: ALICE, status: 'scheduling', periods: [], participantUids: [], invitedUids: [BOB],
     }));
+    // nor with someone already marked as declined (a later invite would be hidden from them)
+    await assertFails(setDoc(doc(aliceDb(), 'sessions', 'evt-new'), {
+      hostUid: ALICE, status: 'scheduling', periods: [], participantUids: [], declinedUids: [BOB],
+    }));
     await assertSucceeds(setDoc(doc(aliceDb(), 'sessions', 'evt-new'), {
-      hostUid: ALICE, status: 'scheduling', periods: [], participantUids: [], invitedUids: [],
+      hostUid: ALICE, status: 'scheduling', periods: [], participantUids: [], invitedUids: [], declinedUids: [],
     }));
   });
 
