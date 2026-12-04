@@ -15,6 +15,10 @@ const PUSH_LOG_KEY = '__push_log';
 const PUSH_LOG_KEEP = 5;
 const PUSH_LOG_MAX_EVENTS = 40;
 let logChain = Promise.resolve();
+// The last tap's time. Each tap's time is its id (the page's copy, its log,
+// which tap the app already moved for), so two taps never share one, even
+// with a coarse clock
+let lastTapAt = 0;
 
 // One step of a tap: {t: ms since the tap, e: what, d?: details}. Never in the
 // way: a failure only loses the line.
@@ -179,7 +183,8 @@ self.addEventListener('notificationclick', (event) => {
   // not #/…: an opened window's hash is the part most easily lost
   const target = `${self.registration.scope}?__path=${encodeURIComponent(path.slice(1))}`;
   const key = `${self.registration.scope}${PUSH_NAV_KEY}`;
-  const at = Date.now();
+  const at = Math.max(Date.now(), lastTapAt + 1);
+  lastTapAt = at;
   const log = (e, d) => logTap(at, path, e, d);
   event.waitUntil((async () => {
     // Left for the app too, which takes it on start and whenever it comes back
