@@ -609,7 +609,15 @@ describe('sessions (live event layer)', () => {
     // the host's other edits don't look at the list; the ones already on it stay
     await assertSucceeds(updateDoc(evt(aliceDb()), { invitedUids: [CHARLIE], updatedBy: ALICE }));
     await assertSucceeds(updateDoc(evt(aliceDb()), { name: 'renamed' }));
-    await assertSucceeds(updateDoc(evt(aliceDb()), { invitedUids: [] }));
+    // the list only grows for the host too (taken off and put back, someone
+    // would get the invite push again), and a decline is the person's own
+    await assertFails(updateDoc(evt(aliceDb()), { invitedUids: [] }));
+    await assertFails(updateDoc(evt(aliceDb()), { invitedUids: ['dave'], updatedBy: ALICE }));
+    await assertSucceeds(updateDoc(evt(aliceDb()), { invitedUids: [CHARLIE, 'dave'], updatedBy: ALICE }));
+    await assertSucceeds(updateDoc(evt(charlieDb()), { declinedUids: [CHARLIE], updatedAt: new Date() }));
+    await assertFails(updateDoc(evt(aliceDb()), { declinedUids: [] }));
+    await assertFails(updateDoc(evt(aliceDb()), { declinedUids: [CHARLIE, BOB] }));
+    await assertSucceeds(updateDoc(evt(aliceDb()), { declinedUids: [CHARLIE, ALICE] }));
     // someone with no 牌友 doc invites nobody: Charlie hosts his own event
     await assertSucceeds(setDoc(doc(charlieDb(), 'sessions', 'evt-charlie'), {
       hostUid: CHARLIE, status: 'scheduling', periods: [], participantUids: [],

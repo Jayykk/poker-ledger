@@ -384,20 +384,31 @@ service cloud.firestore {
         return request.resource.data.get('invitedUids', []).toSet()
           .difference(resource.data.get('invitedUids', []).toSet());
       }
+      // The list only grows, for the host too: someone taken off and put
+      // back would be new again, and get the invite push a second time. And
+      // whether someone declined is theirs alone to say.
+      function invitesKept() {
+        return request.resource.data.get('invitedUids', []).toSet()
+            .hasAll(resource.data.get('invitedUids', [])) &&
+          onlySelfDelta(resource.data.get('declinedUids', []),
+                        request.resource.data.get('declinedUids', []),
+                        request.auth.uid);
+      }
       function invitesArePals() {
         return newInvites().size() == 0 ||
           (request.resource.data.updatedBy == request.auth.uid &&
            get(/databases/$(database)/documents/userTitles/$(request.auth.uid))
              .data.pals.toSet().hasAll(newInvites()));
       }
-      // Host/admin may change anything (the host's invites: 牌友 only). Any
+      // Host/admin may change anything (the host's invites: 牌友 only, and
+      // the invite / declined lists as above). Any
       // other authenticated user may update ONLY the per-period rosters (RSVP join/cancel) via `periods` +
       // `participantUids` — not status, name, etc. RSVP writes additionally may
       // not add/remove periods, and may only add/remove the caller themselves
       // from the participant roster. (Per-entry roster contents inside
       // `periods` can't be validated in rules — full enforcement needs a CF.)
       allow update: if isAuthenticated() && (
-        (resource.data.hostUid == request.auth.uid && invitesArePals()) ||
+        (resource.data.hostUid == request.auth.uid && invitesKept() && invitesArePals()) ||
         isAdmin() ||
         (request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['periods', 'participantUids', 'updatedAt'])
