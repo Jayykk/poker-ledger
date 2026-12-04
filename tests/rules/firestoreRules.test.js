@@ -119,6 +119,9 @@ beforeEach(async () => {
 
     await setDoc(doc(db, 'users', ALICE), { name: 'Alice' });
     await setDoc(doc(db, 'users', BOB), { name: 'Bob' });
+    // 牌友圈 (written by Cloud Functions): who each may invite to an event
+    await setDoc(doc(db, 'userTitles', ALICE), { pals: [BOB, CHARLIE, 'dave'] });
+    await setDoc(doc(db, 'userTitles', BOB), { pals: [ALICE, CHARLIE, 'dave'] });
 
     // Live event (Session v2 — periods): Alice hosts, scheduling.
     await setDoc(doc(db, 'sessions', 'evt-1'), {
@@ -581,6 +584,42 @@ describe('sessions (live event layer)', () => {
     // the host invites as part of "anything"
     await assertSucceeds(updateDoc(evt(aliceDb()), {
       invitedUids: arrayUnion('dave'), updatedBy: ALICE, updatedAt: new Date(),
+    }));
+  });
+
+  it('活動邀請: only the writer\'s own 牌友 can be put on invitedUids, by a player or the host', async () => {
+    const { arrayUnion } = await import('firebase/firestore');
+    const evt = (db) => doc(db, 'sessions', 'evt-joined');
+    // erin is nobody's 牌友: not alone, and not slipped in beside one
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: arrayUnion('erin'), updatedBy: BOB, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: arrayUnion(CHARLIE, 'erin'), updatedBy: BOB, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(aliceDb()), {
+      invitedUids: arrayUnion('erin'), updatedBy: ALICE, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(aliceDb()), { invitedUids: ['erin'], name: 'renamed' }));
+    // the host's other edits don't look at the list; the ones already on it stay
+    await assertSucceeds(updateDoc(evt(aliceDb()), { invitedUids: [CHARLIE], updatedBy: ALICE }));
+    await assertSucceeds(updateDoc(evt(aliceDb()), { name: 'renamed' }));
+    await assertSucceeds(updateDoc(evt(aliceDb()), { invitedUids: [] }));
+    // someone with no 牌友 doc invites nobody: Charlie hosts his own event
+    await assertSucceeds(setDoc(doc(charlieDb(), 'sessions', 'evt-charlie'), {
+      hostUid: CHARLIE, status: 'scheduling', periods: [], participantUids: [],
+    }));
+    await assertFails(updateDoc(doc(charlieDb(), 'sessions', 'evt-charlie'), {
+      invitedUids: arrayUnion(BOB), updatedBy: CHARLIE,
+    }));
+  });
+
+  it('活動邀請: an event is not created with people already invited', async () => {
+    await assertFails(setDoc(doc(aliceDb(), 'sessions', 'evt-new'), {
+      hostUid: ALICE, status: 'scheduling', periods: [], participantUids: [], invitedUids: [BOB],
+    }));
+    await assertSucceeds(setDoc(doc(aliceDb(), 'sessions', 'evt-new'), {
+      hostUid: ALICE, status: 'scheduling', periods: [], participantUids: [], invitedUids: [],
     }));
   });
 

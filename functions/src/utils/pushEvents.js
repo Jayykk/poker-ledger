@@ -235,8 +235,8 @@ export function newlyInvited(before, after) {
 
 /**
  * The invited people who are the inviter's 牌友: an invite pushes to nobody
- * else (the rules can't check who is put on invitedUids, so without this
- * anyone could push to strangers).
+ * else. The rules hold invitedUids to the writer's 牌友 too; this is checked
+ * again against updatedBy, which a host's write could name anyone in.
  *
  * @param {Array<string>} uids Newly invited.
  * @param {?Array<string>} pals The inviter's userTitles pals.

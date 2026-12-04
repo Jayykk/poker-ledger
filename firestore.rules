@@ -369,16 +369,32 @@ service cloud.firestore {
         request.auth.uid in resource.data.invitedUids ||
         isAdmin()
       );
+      // 活動邀請: an event is created without invites (they are sent from its
+      // page afterwards, where the checks below apply)
       allow create: if isAuthenticated() &&
-        request.resource.data.hostUid == request.auth.uid;
-      // Host/admin may change anything. Any other authenticated user may update
-      // ONLY the per-period rosters (RSVP join/cancel) via `periods` +
+        request.resource.data.hostUid == request.auth.uid &&
+        request.resource.data.get('invitedUids', []).size() == 0;
+      // 活動邀請: the people a write adds to invitedUids must all be the
+      // writer's own 牌友 (userTitles pals, written by Cloud Functions only).
+      // Someone invited sees the event in their lobby, so without this anyone
+      // could put an event in front of strangers.
+      function newInvites() {
+        return request.resource.data.get('invitedUids', []).toSet()
+          .difference(resource.data.get('invitedUids', []).toSet());
+      }
+      function invitesArePals() {
+        return newInvites().size() == 0 ||
+          get(/databases/$(database)/documents/userTitles/$(request.auth.uid))
+            .data.pals.toSet().hasAll(newInvites());
+      }
+      // Host/admin may change anything (the host's invites: 牌友 only). Any
+      // other authenticated user may update ONLY the per-period rosters (RSVP join/cancel) via `periods` +
       // `participantUids` — not status, name, etc. RSVP writes additionally may
       // not add/remove periods, and may only add/remove the caller themselves
       // from the participant roster. (Per-entry roster contents inside
       // `periods` can't be validated in rules — full enforcement needs a CF.)
       allow update: if isAuthenticated() && (
-        resource.data.hostUid == request.auth.uid ||
+        (resource.data.hostUid == request.auth.uid && invitesArePals()) ||
         isAdmin() ||
         (request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['periods', 'participantUids', 'updatedAt'])
@@ -387,16 +403,16 @@ service cloud.firestore {
                           request.resource.data.participantUids,
                           request.auth.uid)) ||
         // 活動邀請: someone signed up invites more people. invitedUids only
-        // grows, and the write names its author (updatedBy), who the invite
-        // push is from. Who is put on the list can't be checked here: the
-        // push goes only to the inviter's own 牌友 (handlers/push.js).
+        // grows, the write names its author (updatedBy), who the invite
+        // push is from, and the people added are the author's own 牌友.
         (request.auth.uid in resource.data.participantUids
          && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['invitedUids', 'updatedBy', 'updatedAt'])
          && request.resource.data.updatedBy == request.auth.uid
          && request.resource.data.invitedUids is list
          && request.resource.data.invitedUids.size() <= 200
-         && request.resource.data.invitedUids.hasAll(resource.data.get('invitedUids', []))) ||
+         && request.resource.data.invitedUids.hasAll(resource.data.get('invitedUids', []))
+         && invitesArePals()) ||
         // Declining an invite (or taking that back): only oneself
         (request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['declinedUids', 'updatedAt'])
