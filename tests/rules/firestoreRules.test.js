@@ -585,6 +585,14 @@ describe('sessions (live event layer)', () => {
     await assertSucceeds(updateDoc(evt(aliceDb()), {
       invitedUids: arrayUnion('dave'), updatedBy: ALICE, updatedAt: new Date(),
     }));
+    // once the event is over nobody is invited to it, by a player or the host
+    await assertSucceeds(updateDoc(evt(aliceDb()), { status: 'completed' }));
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: arrayUnion(ALICE), updatedBy: BOB, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(aliceDb()), {
+      invitedUids: arrayUnion(BOB), updatedBy: ALICE, updatedAt: new Date(),
+    }));
   });
 
   it('活動邀請: only the writer\'s own 牌友 can be put on invitedUids, by a player or the host', async () => {
@@ -646,6 +654,8 @@ describe('sessions (live event layer)', () => {
     await assertFails(getDocs(
       query(collection(charlieDb(), 'sessions'), where('invitedUids', 'array-contains', BOB))
     ));
+    // nobody declines an invite they don't have (it would hide one sent later)
+    await assertFails(updateDoc(evt(bobDb()), { declinedUids: arrayUnion(BOB), updatedAt: new Date() }));
     // declining for someone else is rejected; for oneself it's fine
     await assertFails(updateDoc(evt(charlieDb()), { declinedUids: arrayUnion(BOB), updatedAt: new Date() }));
     await assertSucceeds(updateDoc(evt(charlieDb()), { declinedUids: arrayUnion(CHARLIE), updatedAt: new Date() }));

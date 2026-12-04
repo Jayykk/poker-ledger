@@ -397,13 +397,16 @@ service cloud.firestore {
       function invitesArePals() {
         return newInvites().size() == 0 ||
           (request.resource.data.updatedBy == request.auth.uid &&
+           // not to an event that is over, and the list stays a sane size
+           resource.data.status != 'completed' &&
+           request.resource.data.invitedUids.size() <= 200 &&
            get(/databases/$(database)/documents/userTitles/$(request.auth.uid))
              .data.pals.toSet().hasAll(newInvites()));
       }
       // Host/admin may change anything (the host's invites: 牌友 only, and
-      // the invite / declined lists as above). Any
-      // other authenticated user may update ONLY the per-period rosters (RSVP join/cancel) via `periods` +
-      // `participantUids` — not status, name, etc. RSVP writes additionally may
+      // the invite / declined lists as above). Any other authenticated user
+      // may update ONLY the per-period rosters (RSVP join/cancel) via
+      // `periods` + `participantUids` — not status, name, etc. RSVP writes additionally may
       // not add/remove periods, and may only add/remove the caller themselves
       // from the participant roster. (Per-entry roster contents inside
       // `periods` can't be validated in rules — full enforcement needs a CF.)
@@ -423,11 +426,12 @@ service cloud.firestore {
             .hasOnly(['invitedUids', 'updatedBy', 'updatedAt'])
          && request.resource.data.updatedBy == request.auth.uid
          && request.resource.data.invitedUids is list
-         && request.resource.data.invitedUids.size() <= 200
          && request.resource.data.invitedUids.hasAll(resource.data.get('invitedUids', []))
          && invitesArePals()) ||
-        // Declining an invite (or taking that back): only oneself
-        (request.resource.data.diff(resource.data).affectedKeys()
+        // Declining an invite (or taking that back): only oneself, and only
+        // someone invited (a decline ahead of time would hide a later invite)
+        (request.auth.uid in resource.data.get('invitedUids', [])
+         && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['declinedUids', 'updatedAt'])
          && request.resource.data.declinedUids is list
          && onlySelfDelta(resource.data.get('declinedUids', []),
