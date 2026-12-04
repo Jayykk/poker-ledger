@@ -47,7 +47,7 @@ import { reportClientError as reportClientErrorHandler } from './handlers/client
 import { setTitlePrefs as setTitlePrefsHandler, syncPublicProfile } from './handlers/userTitles.js';
 import { refreshGameHandEvents } from './handlers/gameHandEvents.js';
 import {
-  notifyDrawOpen, notifyExpenseTagged, notifyKnockouts, notifyTablesOpened,
+  notifyDrawOpen, notifyExpenseTagged, notifyInvited, notifyKnockouts, notifyTablesOpened,
 } from './handlers/push.js';
 import { editorOf } from './utils/pushEvents.js';
 
@@ -387,6 +387,7 @@ export const onCompletedGameProjectionUpdate = onDocumentUpdated({ document: 'ga
 const data = (snap) => (snap?.exists ? snap.data() : null);
 
 // 活動轉房間: a period of an event got its table → its players
+// 活動邀請: 牌友 newly put on its invitedUids → them
 export const onSessionPush = onDocumentUpdated({ document: 'sessions/{sessionId}', database: FIRESTORE_DATABASE_ID }, async (event) => {
   const { sessionId } = event.params;
   try {
@@ -399,6 +400,18 @@ export const onSessionPush = onDocumentUpdated({ document: 'sessions/{sessionId}
     if (result.sent || result.failed) console.log('onSessionPush', sessionId, result);
   } catch (error) {
     console.error('onSessionPush failed:', sessionId, error);
+  }
+  // 活動邀請: its own claim on the event id (the table push above may have
+  // claimed the plain one)
+  try {
+    const result = await notifyInvited(getFirestore(), {
+      sessionId,
+      before: data(event.data?.before),
+      after: data(event.data?.after),
+    }, { eventId: `${event.id}-invite` });
+    if (result.sent || result.failed) console.log('onSessionPush invite', sessionId, result);
+  } catch (error) {
+    console.error('onSessionPush invite failed:', sessionId, error);
   }
 });
 

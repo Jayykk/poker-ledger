@@ -15,10 +15,11 @@
 import { Timestamp } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import {
-  pushLocale, drawOpenMessage, expenseMessage, knockoutMessage, tableOpenMessage,
+  pushLocale, drawOpenMessage, expenseMessage, inviteMessage, knockoutMessage, tableOpenMessage,
 } from '../utils/pushCopy.js';
 import {
-  drawHolders, drawStageOpened, envelopesLeft, knockoutEvents, newlyTagged, openedTables, tableRecipients,
+  drawHolders, drawStageOpened, envelopesLeft, invitePals, inviterName, knockoutEvents, newlyInvited, newlyTagged,
+  openedTables, tableRecipients,
 } from '../utils/pushEvents.js';
 
 export const PUSH_TOKENS = 'pushTokens';
@@ -153,6 +154,33 @@ export async function notifyTablesOpened(db, { sessionId, before, after, actorUi
       locale, eventName: after?.name, label: period.label, tournament: period.type === 'tournament',
     }),
   })));
+  return sendPush(db, items, deps);
+}
+
+/**
+ * 活動邀請: tell the 牌友 someone just invited to an event. Only the inviter's
+ * own 牌友 (userTitles/{inviter}.pals, written by Cloud Functions) hear it.
+ *
+ * @param {FirebaseFirestore.Firestore} db Firestore.
+ * @param {{sessionId: string, before: ?object, after: ?object}} change
+ * @param {object} [deps] Passed to sendPush.
+ * @return {Promise<object>} sendPush result.
+ */
+export async function notifyInvited(db, { sessionId, before, after }, deps) {
+  const { inviterUid, uids } = newlyInvited(before, after);
+  if (!uids.length) return { sent: 0, failed: 0, removed: 0 };
+  const snap = await db.collection('userTitles').doc(inviterUid).get();
+  const pals = snap.exists ? snap.data()?.pals : [];
+  const inviter = inviterName(after, inviterUid);
+  const items = invitePals(uids, pals).map((uid) => ({
+    uid,
+    url: `/session/${sessionId}`,
+    tag: `invite-${sessionId}`,
+    ttl: 24 * HOUR,
+    build: (locale) => inviteMessage({
+      locale, inviter, eventName: after?.name, dateTimeMs: after?.dateTimeMs,
+    }),
+  }));
   return sendPush(db, items, deps);
 }
 

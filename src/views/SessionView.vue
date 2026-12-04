@@ -33,6 +33,17 @@
         </button>
       </section>
 
+      <!-- Invited by a 牌友 and not signed up yet: the sign-up board is below -->
+      <section v-if="invitedHere" class="sv-invited" data-test="invited">
+        <div class="invited-text">
+          <strong>{{ t('session.invite.bannerTitle') }}</strong>
+          <span>{{ t('session.invite.bannerHint') }}</span>
+        </div>
+        <button type="button" class="btn ghost" :disabled="rsvpBusy" data-test="decline" @click="onDecline">
+          <span>{{ t('session.invite.decline') }}</span>
+        </button>
+      </section>
+
       <!-- Completed: summary -->
       <section v-if="view.mode === 'completed'" class="sv-card summary">
         <h3>{{ t('session.summary') }}</h3>
@@ -144,7 +155,29 @@
             </button>
           </div>
         </div>
+
+        <!-- 邀請牌友: the host and anyone signed up -->
+        <div v-if="mayInvite" class="invite-row">
+          <button type="button" class="btn ghost block" data-test="invite-open" @click="inviteOpen = true">
+            <i class="fas fa-user-plus" aria-hidden="true"></i><span>{{ t('session.invite.button') }}</span>
+          </button>
+          <div v-if="pendingNames.length" class="invite-pending" data-test="invite-pending">
+            <span class="muted">{{ t('session.invite.pending', { n: pendingNames.length }) }}</span>
+            <ul class="p-roster">
+              <li v-for="p in pendingNames" :key="p.uid">{{ p.name || t('session.invite.unknown') }}</li>
+            </ul>
+          </div>
+        </div>
       </section>
+
+      <InviteSheet
+        v-model="inviteOpen"
+        :session="session"
+        :pals="myPals"
+        :last-uids="lastUids"
+        :busy="inviteBusy"
+        @invite="onInvite"
+      />
 
       <!-- Shared expenses (代墊分帳): players of the event and the host -->
       <EventExpenses
@@ -206,7 +239,12 @@ import { useLoading } from '../composables/useLoading.js';
 import {
   resolveSessionView, canViewLocation, isParticipant,
   periodCount, periodFull, canJoinPeriod, isSignedUpForPeriod,
+  canInvite, isInvited, pendingInvitees, lastEventParticipants,
 } from '../utils/sessionFlow.js';
+import { palsOf, watchMyTitles } from '../composables/useUserTitles.js';
+import { ensureUserNames, userNameOf } from '../composables/useUserNames.js';
+import { useNotification } from '../composables/useNotification.js';
+import InviteSheet from '../components/session/InviteSheet.vue';
 import { markSessionReturn } from '../utils/sessionReturn.js';
 import { formatCashTotal } from '../utils/cashRounding.js';
 import { eventPeople, aggregateExpenses, combineEventTotals } from '../utils/eventExpenses.js';
@@ -222,7 +260,9 @@ const {
   session, loading, listenSession, getSession,
   rsvp, cancelRsvp, activateFirstTable, advanceToNextTable, endSession, deleteSession, loadSessionSummary,
   listenGameStatus, isGameLive, hasNextSlot,
+  inviteToSession, declineInvite, myHostedSessions, myJoinedSessions,
 } = useSessions();
+const { success } = useNotification();
 const { shareSessionInvite, sendSessionRsvpMessage, shareSessionTableCard, shareSessionSummary } = useLiff();
 const { confirm } = useConfirm();
 const { expenses, listen: listenExpenses, stop: stopExpenses } = useEventExpenses();
@@ -279,6 +319,44 @@ const SUMMARY_TABS = ['total', 'poker', 'expense'];
 const summaryTab = ref('total');
 const signed = (n) => `${n >= 0 ? '+' : ''}${formatCashTotal(n, summary.value?.cashDecimals)}`;
 const hasQueuedPeriod = computed(() => (session.value?.periods || []).some((p) => p.status === 'queued'));
+
+// 邀請牌友: my 牌友圈 comes with my titles doc; the last other event's people
+// from the lobby's lists (empty when this page was opened straight from a link)
+const inviteOpen = ref(false);
+const inviteBusy = ref(false);
+const myPals = computed(() => palsOf(uid.value));
+const mayInvite = computed(() => canInvite(session.value, uid.value));
+const invitedHere = computed(() => isInvited(session.value, uid.value));
+const lastUids = computed(() => lastEventParticipants(
+  [...myHostedSessions.value, ...myJoinedSessions.value], route.params.sessionId,
+));
+const pendingNames = computed(() => (mayInvite.value ? pendingInvitees(session.value) : [])
+  .map((id) => ({ uid: id, name: userNameOf(id) })));
+watch(() => (mayInvite.value ? pendingInvitees(session.value).join(',') : ''), (ids) => {
+  if (ids) ensureUserNames(ids.split(','));
+}, { immediate: true });
+let unwatchTitles = null;
+watch(uid, (id) => {
+  if (unwatchTitles) { unwatchTitles(); unwatchTitles = null; }
+  if (id) unwatchTitles = watchMyTitles(id);
+}, { immediate: true });
+
+async function onInvite(uids) {
+  if (inviteBusy.value) return;
+  inviteBusy.value = true;
+  notice.value = '';
+  try {
+    const n = await inviteToSession(route.params.sessionId, uids);
+    inviteOpen.value = false;
+    if (n) success(t('session.invite.sent', { n }));
+  } catch (err) {
+    console.error('[SessionView] invite failed:', err);
+    inviteOpen.value = false;
+    notice.value = t('session.actionFailed');
+  } finally {
+    inviteBusy.value = false;
+  }
+}
 
 // What is running, '' when nothing is (no activeSlot, or a finished table)
 const liveLabel = computed(() => {
@@ -364,6 +442,10 @@ const onJoin = () => withRsvp(async () => {
 const onCancel = () => withRsvp(async () => {
   const res = await cancelRsvp(route.params.sessionId);
   if (res?.changed) sendSessionRsvpMessage(res, authStore.displayName, { cancelled: true });
+});
+const onDecline = () => withRsvp(async () => {
+  await declineInvite(route.params.sessionId);
+  success(t('session.invite.declined'));
 });
 const onStart = () => withBusy(() => activateFirstTable(route.params.sessionId), t('loading.saving'));
 const onStartNext = () => withBusy(() => advanceToNextTable(route.params.sessionId), t('loading.saving'));
@@ -458,7 +540,10 @@ watch(canSeeExpenses, (ok) => {
 }, { immediate: true });
 
 onMounted(() => { listenSession(route.params.sessionId); });
-onUnmounted(() => { if (unsubGame) { unsubGame(); unsubGame = null; } });
+onUnmounted(() => {
+  if (unsubGame) { unsubGame(); unsubGame = null; }
+  if (unwatchTitles) { unwatchTitles(); unwatchTitles = null; }
+});
 </script>
 
 <style scoped>
@@ -514,6 +599,17 @@ onUnmounted(() => { if (unsubGame) { unsubGame(); unsubGame = null; } });
 @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
 .live-hint { margin: 6px 0 0; font-size: 12px; color: rgb(var(--tw-white) / 0.6); }
 .sv-live .btn { margin-top: 12px; }
+
+.sv-invited {
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px;
+  background: rgb(var(--tw-emerald-500) / 0.12); border: 1px solid rgb(var(--tw-emerald-500) / 0.45);
+}
+.invited-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.invited-text strong { font-size: 15px; font-weight: 800; }
+.invited-text span { font-size: 12px; color: rgb(var(--tw-white) / 0.65); }
+.sv-invited .btn { flex: 0 0 auto; }
+.invite-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgb(var(--tw-white) / 0.08); }
+.invite-pending { margin-top: 10px; font-size: 12px; }
 
 /* ── Buttons ── */
 .btn {

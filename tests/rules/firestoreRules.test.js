@@ -557,6 +557,52 @@ describe('sessions (live event layer)', () => {
     }));
   });
 
+  it('活動邀請: someone signed up adds to invitedUids under their own name; the list never shrinks', async () => {
+    const { arrayUnion, arrayRemove } = await import('firebase/firestore');
+    const evt = (db) => doc(db, 'sessions', 'evt-joined');
+    // Bob is signed up: he invites Charlie
+    await assertSucceeds(updateDoc(evt(bobDb()), {
+      invitedUids: arrayUnion(CHARLIE), updatedBy: BOB, updatedAt: new Date(),
+    }));
+    // not under someone else's name, not with other fields, and nobody is taken off
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: arrayUnion('dave'), updatedBy: ALICE, updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: arrayUnion('dave'), updatedBy: BOB, name: 'spam', updatedAt: new Date(),
+    }));
+    await assertFails(updateDoc(evt(bobDb()), {
+      invitedUids: arrayRemove(CHARLIE), updatedBy: BOB, updatedAt: new Date(),
+    }));
+    // Charlie isn't signed up: he invites nobody
+    await assertFails(updateDoc(evt(charlieDb()), {
+      invitedUids: arrayUnion('dave'), updatedBy: CHARLIE, updatedAt: new Date(),
+    }));
+    // the host invites as part of "anything"
+    await assertSucceeds(updateDoc(evt(aliceDb()), {
+      invitedUids: arrayUnion('dave'), updatedBy: ALICE, updatedAt: new Date(),
+    }));
+  });
+
+  it('活動邀請: the invited list the event; they decline only for themselves', async () => {
+    const { arrayUnion } = await import('firebase/firestore');
+    const evt = (db) => doc(db, 'sessions', 'evt-joined');
+    await assertSucceeds(updateDoc(evt(aliceDb()), { invitedUids: [CHARLIE], updatedBy: ALICE }));
+    await assertSucceeds(getDocs(
+      query(collection(charlieDb(), 'sessions'), where('invitedUids', 'array-contains', CHARLIE))
+    ));
+    await assertFails(getDocs(
+      query(collection(charlieDb(), 'sessions'), where('invitedUids', 'array-contains', BOB))
+    ));
+    // declining for someone else is rejected; for oneself it's fine
+    await assertFails(updateDoc(evt(charlieDb()), { declinedUids: arrayUnion(BOB), updatedAt: new Date() }));
+    await assertSucceeds(updateDoc(evt(charlieDb()), { declinedUids: arrayUnion(CHARLIE), updatedAt: new Date() }));
+    // and a decline can't carry anything else
+    await assertFails(updateDoc(evt(bobDb()), {
+      declinedUids: arrayUnion(BOB), invitedUids: [], updatedAt: new Date(),
+    }));
+  });
+
   it('only the host or an admin can delete an event', async () => {
     const { deleteDoc } = await import('firebase/firestore');
     await assertFails(deleteDoc(doc(bobDb(), 'sessions', 'evt-1')));

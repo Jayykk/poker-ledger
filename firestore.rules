@@ -364,6 +364,9 @@ service cloud.firestore {
       allow list: if isAuthenticated() && (
         resource.data.hostUid == request.auth.uid ||
         request.auth.uid in resource.data.participantUids ||
+        // 活動邀請: the people invited see it in their lobby
+        // (query: invitedUids array-contains uid)
+        request.auth.uid in resource.data.invitedUids ||
         isAdmin()
       );
       allow create: if isAuthenticated() &&
@@ -382,6 +385,24 @@ service cloud.firestore {
          && request.resource.data.periods.size() == resource.data.periods.size()
          && onlySelfDelta(resource.data.participantUids,
                           request.resource.data.participantUids,
+                          request.auth.uid)) ||
+        // 活動邀請: someone signed up invites more people. invitedUids only
+        // grows, and the write names its author (updatedBy), who the invite
+        // push is from. Who is put on the list can't be checked here: the
+        // push goes only to the inviter's own 牌友 (handlers/push.js).
+        (request.auth.uid in resource.data.participantUids
+         && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['invitedUids', 'updatedBy', 'updatedAt'])
+         && request.resource.data.updatedBy == request.auth.uid
+         && request.resource.data.invitedUids is list
+         && request.resource.data.invitedUids.size() <= 200
+         && request.resource.data.invitedUids.hasAll(resource.data.get('invitedUids', []))) ||
+        // Declining an invite (or taking that back): only oneself
+        (request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['declinedUids', 'updatedAt'])
+         && request.resource.data.declinedUids is list
+         && onlySelfDelta(resource.data.get('declinedUids', []),
+                          request.resource.data.declinedUids,
                           request.auth.uid))
       );
       allow delete: if isAuthenticated() &&

@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import {
-  drawHolders, drawStageOpened, editorOf, envelopesLeft, knockoutEvents, newlyTagged, openedTables, tableRecipients,
+  drawHolders, drawStageOpened, editorOf, envelopesLeft, invitePals, inviterName, knockoutEvents, newlyInvited,
+  newlyTagged, openedTables, tableRecipients,
 } from '../../functions/src/utils/pushEvents.js';
 import {
-  drawOpenMessage, expenseMessage, knockoutMessage, money, pushLocale, tableOpenMessage,
+  drawOpenMessage, eventWhen, expenseMessage, inviteMessage, knockoutMessage, money, pushLocale, tableOpenMessage,
 } from '../../functions/src/utils/pushCopy.js';
 
 // 推播: who hears about what (pushEvents) and the words they get (pushCopy).
@@ -244,5 +245,81 @@ describe('who made the change (Firestore triggers never say)', () => {
     const index = readFileSync(resolve(__dirname, '../../functions/src/index.js'), 'utf-8');
     expect(index.split('actorUid: editorOf(data(event.data?.after)),')).toHaveLength(3);
     expect(index).not.toContain('app_user');
+  });
+});
+
+describe('活動邀請', () => {
+  const session = (over = {}) => ({
+    hostUid: 'host',
+    hostName: '小華',
+    status: 'scheduling',
+    participantUids: ['host', 'amy'],
+    periods: [{ id: 'p1', roster: [{ uid: 'host', name: '小華' }, { uid: 'amy', name: 'Amy' }] }],
+    ...over,
+  });
+
+  it('the people a write adds to invitedUids, from whoever wrote it', () => {
+    const before = session({ invitedUids: ['bob'] });
+    const after = session({ invitedUids: ['bob', 'cat', 'dan', 'cat'], updatedBy: 'amy' });
+    expect(newlyInvited(before, after)).toEqual({ inviterUid: 'amy', uids: ['cat', 'dan'] });
+    // the same list again (any other write to the event): nobody
+    expect(newlyInvited(after, after).uids).toEqual([]);
+    // the first invites of an event (no list before); no updatedBy: the host
+    expect(newlyInvited(session(), session({ invitedUids: ['bob'] }))).toEqual({ inviterUid: 'host', uids: ['bob'] });
+  });
+
+  it('not the inviter, the host, or anyone already signed up', () => {
+    const after = session({ invitedUids: ['host', 'amy', 'bob'], updatedBy: 'amy' });
+    expect(newlyInvited(session(), after).uids).toEqual(['bob']);
+  });
+
+  it('an inviter who is neither the host nor signed up invites nobody', () => {
+    const after = session({ invitedUids: ['bob'], updatedBy: 'stranger' });
+    expect(newlyInvited(session(), after)).toEqual({ inviterUid: null, uids: [] });
+  });
+
+  it('nothing for a new document, a deleted one, or an event that is over', () => {
+    expect(newlyInvited(null, session({ invitedUids: ['bob'] })).uids).toEqual([]);
+    expect(newlyInvited(session(), null).uids).toEqual([]);
+    expect(newlyInvited(session(), session({ status: 'completed', invitedUids: ['bob'] })).uids).toEqual([]);
+    expect(newlyInvited(session(), session({ invitedUids: 'bob' })).uids).toEqual([]);
+  });
+
+  it('only the inviter\'s own 牌友 are told', () => {
+    expect(invitePals(['bob', 'cat', 'dan'], ['dan', 'bob', 'zed'])).toEqual(['bob', 'dan']);
+    expect(invitePals(['bob'], null)).toEqual([]);
+    expect(invitePals(['bob'], [])).toEqual([]);
+  });
+
+  it('the inviter is named as the event names them', () => {
+    expect(inviterName(session(), 'host')).toBe('小華');
+    expect(inviterName(session(), 'amy')).toBe('Amy');
+    expect(inviterName(session({ hostName: '' }), 'host')).toBe('小華');
+    expect(inviterName(session(), 'nobody')).toBe('');
+  });
+
+  it('the words: who invited, the event and when (Taipei time)', () => {
+    // 2026-12-05 19:30 in Taipei
+    const dateTimeMs = Date.UTC(2026, 11, 5, 11, 30);
+    expect(eventWhen(dateTimeMs)).toBe('12/5 19:30');
+    expect(eventWhen(Date.UTC(2026, 11, 31, 16, 5))).toBe('1/1 00:05');
+    expect(eventWhen(0)).toBe('');
+    expect(inviteMessage({ locale: 'zh-TW', inviter: '小華', eventName: '週六德州夜', dateTimeMs, random: first })).toEqual({
+      title: '🎟️ 小華 邀請你來打牌',
+      body: '週六德州夜 · 12/5 19:30，進來看看要不要報名',
+    });
+    expect(inviteMessage({ locale: 'en', inviter: 'Amy', eventName: 'Friday', dateTimeMs, random: last }).body)
+      .toBe('Friday · 12/5 19:30. There\'s a seat with your name on it 👀');
+    // no inviter name, no event name, no time
+    expect(inviteMessage({ locale: 'zh-TW', random: first })).toEqual({
+      title: '🎟️ 你收到一場牌局邀請',
+      body: '牌桌，進來看看要不要報名',
+    });
+    for (const locale of ['zh-TW', 'zh-CN', 'en', 'ja']) {
+      const m = inviteMessage({ locale, inviter: 'A', eventName: 'E', dateTimeMs, random: last });
+      expect(m.title).toContain('A');
+      expect(m.body).toContain('E · 12/5 19:30');
+      expect(m.title + m.body).not.toMatch(/[{}]/);
+    }
   });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  notifyDrawOpen, notifyExpenseTagged, notifyKnockouts, notifyTablesOpened, sendPush,
+  notifyDrawOpen, notifyExpenseTagged, notifyInvited, notifyKnockouts, notifyTablesOpened, sendPush,
 } from '../../functions/src/handlers/push.js';
 
 // 推播 sending: each person's devices from users/{uid}/pushTokens, in the
@@ -213,5 +213,59 @@ describe('the four pushes, end to end', () => {
       after: { gameId: 'g1', state: { mysteryStage: { open: true } } },
     }, { messaging });
     expect(again.sent).toBe(0);
+  });
+});
+
+describe('活動邀請, end to end', () => {
+  const session = (over = {}) => ({
+    name: '週六德州夜',
+    hostUid: 'host',
+    hostName: '小華',
+    status: 'scheduling',
+    dateTimeMs: Date.UTC(2026, 11, 5, 11, 30),
+    participantUids: ['host'],
+    periods: [],
+    ...over,
+  });
+
+  it('the inviter\'s 牌友 among the newly invited, linked to the event page', async () => {
+    // amy and bob are the host's 牌友; cat is invited too but is not
+    const db = fakeDb({
+      ...tokens,
+      'users/cat/pushTokens/d1': { token: 'tok-cat', locale: 'zh-TW' },
+      'userTitles/host': { pals: ['amy', 'bob'] },
+    });
+    const messaging = fakeMessaging();
+    const result = await notifyInvited(db, {
+      sessionId: 's1',
+      before: session(),
+      after: session({ invitedUids: ['amy', 'bob', 'cat'], updatedBy: 'host' }),
+    }, { messaging, eventId: 'evt-9-invite' });
+    expect(result.sent).toBe(3);
+    expect(messaging.sent.map((m) => m.token)).toEqual(['tok-amy-phone', 'tok-amy-ipad', 'tok-bob']);
+    expect(messaging.sent[0].data).toMatchObject({
+      title: '🎟️ 小華 邀請你來打牌', url: '/session/s1', tag: 'invite-s1',
+    });
+    expect(messaging.sent[0].data.body).toContain('週六德州夜 · 12/5 19:30');
+  });
+
+  it('nobody when the inviter has no 牌友 doc, or the write invited nobody new', async () => {
+    const db = fakeDb(tokens);
+    const messaging = fakeMessaging();
+    const before = session();
+    const after = session({ invitedUids: ['amy'], updatedBy: 'host' });
+    expect((await notifyInvited(db, { sessionId: 's1', before, after }, { messaging })).sent).toBe(0);
+    expect((await notifyInvited(db, { sessionId: 's1', before: after, after }, { messaging })).sent).toBe(0);
+    expect(messaging.sent).toEqual([]);
+  });
+
+  it('a redelivered trigger event invites nobody twice', async () => {
+    const db = fakeDb({ ...tokens, 'userTitles/host': { pals: ['bob'] } });
+    const messaging = fakeMessaging();
+    const change = { sessionId: 's1', before: session(), after: session({ invitedUids: ['bob'], updatedBy: 'host' }) };
+    await notifyInvited(db, change, { messaging, eventId: 'evt-1-invite' });
+    const again = await notifyInvited(db, change, { messaging, eventId: 'evt-1-invite' });
+    expect(again.duplicate).toBe(true);
+    expect(messaging.sent).toHaveLength(1);
   });
 });
