@@ -941,7 +941,7 @@
       "items": "品項",
       "fees": "其他費用",
       "chargedHint": "有勾選的才會收費；請客或自己的就取消勾選",
-      "feesHint": "外送費、服務費、整單折扣預設不收，要跟大家分再勾選",
+      "feesHint": "外送費、服務費、折扣預設照每人點的金額比例分；買一送一選「指定品項」，個人折價券或點數選「指定人」，付款人自己的就取消勾選",
       "addItem": "新增品項",
       "addFee": "新增費用",
       "namePlaceholder": "名稱",
@@ -957,7 +957,7 @@
       "diff": "與帳單總額差 ${amount}",
       "preview": "每人要給 {name}",
       "previewEmpty": "還沒有要向別人收的金額",
-      "needAssign": "還有 {count} 個收費項目沒指定給人",
+      "needAssign": "還有 {count} 個收費項目沒有分攤對象",
       "needAmount": "還有 {count} 個收費項目金額不正確",
       "save": "儲存",
       "remove": "移除",
@@ -968,7 +968,20 @@
       "noItems": "沒有讀到品項，請換一張清楚的截圖，或手動輸入",
       "needLine": "先新增至少一個項目（上傳截圖或手動輸入）才能儲存",
       "feesCharged": "收 ${amount}",
-      "feesNotCharged": "不收費"
+      "feesNotCharged": "不收費",
+      "addDiscount": "新增折扣",
+      "splitLabel": "怎麼分",
+      "split": {
+        "ratio": "照比例",
+        "items": "指定品項",
+        "people": "指定人"
+      },
+      "ratioNote": "照點的金額比例分給 {n} 人",
+      "ratioNone": "還沒有指定給人的品項可以照比例分",
+      "pickItems": "這筆折扣是哪些品項的？",
+      "pickItemsShort": "選擇品項",
+      "noItemsToPick": "還沒有品項",
+      "itemTreat": "不收費"
     }
   },
   "timed": {

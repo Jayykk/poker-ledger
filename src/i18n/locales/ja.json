@@ -941,7 +941,7 @@
       "items": "品目",
       "fees": "その他の料金",
       "chargedHint": "チェックした項目だけ請求します。おごりや自分の分は外してください",
-      "feesHint": "配達料・サービス料・全体割引は初期状態で請求しません。分けるならチェック",
+      "feesHint": "配送料・サービス料・割引は各自の注文額の割合で分けます。1つ買うと1つ無料などは「品目指定」、個人のクーポンやポイントは「人指定」、支払った人だけのものはチェックを外してください",
       "addItem": "品目を追加",
       "addFee": "料金を追加",
       "namePlaceholder": "名前",
@@ -957,7 +957,7 @@
       "diff": "レシート合計との差 ${amount}",
       "preview": "{name} への支払い",
       "previewEmpty": "まだ他の人に請求する金額はありません",
-      "needAssign": "請求項目のうち {count} 件が未指定です",
+      "needAssign": "分ける相手が決まっていない請求項目が {count} 件あります",
       "needAmount": "請求項目のうち {count} 件の金額が正しくありません",
       "save": "保存",
       "remove": "削除",
@@ -968,7 +968,20 @@
       "noItems": "品目を読み取れませんでした。鮮明なスクショにするか手入力してください",
       "needLine": "保存するには項目を1つ以上追加してください（スクショか手入力）",
       "feesCharged": "${amount} 請求",
-      "feesNotCharged": "請求しない"
+      "feesNotCharged": "請求しない",
+      "addDiscount": "割引を追加",
+      "splitLabel": "分け方",
+      "split": {
+        "ratio": "割合",
+        "items": "品目指定",
+        "people": "人指定"
+      },
+      "ratioNote": "注文額の割合で {n} 人に分ける",
+      "ratioNone": "割合で分けられる品目がまだありません",
+      "pickItems": "どの品目の割引ですか？",
+      "pickItemsShort": "品目を選ぶ",
+      "noItemsToPick": "品目がまだありません",
+      "itemTreat": "請求しない"
     }
   },
   "timed": {

@@ -3,22 +3,27 @@
  * foodpanda, drinks, the venue) and the event's players pay them back.
  *
  * An expense is a list of lines. Each line is a food item or an extra fee
- * (delivery, service, an order-level discount). Only lines ticked as
- * `charged` are collected, split evenly between the line's assignees. Items
- * start ticked, fees start unticked: extras are the payer's to absorb unless
- * they choose to share them. Everything charged that isn't the payer's own
- * share is what the others owe the payer.
+ * (delivery, service, a discount, a coupon). Only lines ticked as `charged`
+ * are collected. Items are split evenly between their assignees; a fee says
+ * how it is split (expenseShares.js): by what everyone's items come to, onto
+ * certain items (buy one get one), or between certain people (a personal
+ * coupon). Fees read off a receipt start ticked and split by what everyone
+ * ordered, so the collected total matches what the payer was charged; the
+ * payer unticks what is theirs alone (their own points). Everything charged
+ * that isn't the payer's own share is what the others owe the payer.
  *
  * Pure (no Vue / Firebase) so the maths and the receipt parsing can be unit
  * tested; useEventExpenses wires these to Firestore and Gemini.
  */
 
 import {
-  chargedLines, expenseDebts, expenseShares, lineAmount, toNumber,
+  SPLIT, chargedLines, exactShares, expenseDebts, expenseShares, itemTotals, lineAmount, lineCovers, lineSplit, toNumber,
 } from '../../functions/src/utils/expenseShares.js';
 
 // The share maths lives with the Cloud Functions (the 代墊 push uses it too)
-export { chargedLines, expenseDebts, expenseShares };
+export {
+  SPLIT, chargedLines, exactShares, expenseDebts, expenseShares, itemTotals, lineCovers, lineSplit,
+};
 
 export const LINE_KIND = { ITEM: 'item', FEE: 'fee' };
 
@@ -49,7 +54,8 @@ export const RECEIPT_RESPONSE_SCHEMA = {
         type: 'OBJECT',
         properties: {
           name: { type: 'STRING' },
-          amount: { type: 'NUMBER' }
+          amount: { type: 'NUMBER' },
+          appliesTo: { type: 'STRING', nullable: true }
         },
         required: ['name', 'amount']
       }
@@ -66,12 +72,13 @@ Extract:
 - "items": every ordered line. "name" as printed (keep the original language, drop add-on detail lines unless they carry their own price), "quantity" (default 1), "amount" = the TOTAL price of that line (quantity x unit price) after any discount printed on that specific line, as a plain number without currency symbols.
   "person": group orders list items under each participant's name (e.g. "Amy's items", "Amy", "Amy 的餐點"); put that name here exactly as shown. Use null when the screenshot does not say who ordered it.
 - "fees": extra charges shown as separate lines (delivery fee, service fee, small order fee, bag fee, tip, tax) and order-level discounts or promotions. Discounts are NEGATIVE amounts.
+  "appliesTo": when a discount is clearly for one particular item (buy one get one free, 買一送一, 第二件半價, a promotion naming a dish), that item's name exactly as it appears in "items"; null for order-wide discounts, coupons, points and every fee.
 - "total": the final amount charged, or null.
 Rules:
 - Never list subtotal or total lines as items or fees, and never count a discount twice.
 - A discount printed under one item belongs to that item's amount, not to fees.
 - If the image is not a receipt or order, return empty lists.
-Respond with JSON only: {"merchant":"店名","platform":"Uber Eats","items":[{"name":"雞腿飯","quantity":1,"amount":120,"person":"Amy"}],"fees":[{"name":"外送費","amount":39},{"name":"優惠","amount":-50}],"total":229}`;
+Respond with JSON only: {"merchant":"店名","platform":"Uber Eats","items":[{"name":"雞腿飯","quantity":1,"amount":120,"person":"Amy"}],"fees":[{"name":"外送費","amount":39,"appliesTo":null},{"name":"雞腿飯買一送一","amount":-120,"appliesTo":"雞腿飯"}],"total":159}`;
 
 const cleanText = (v) => (typeof v === 'string' ? v.trim() : '');
 
@@ -81,7 +88,7 @@ const cleanText = (v) => (typeof v === 'string' ? v.trim() : '');
  *
  * @param {unknown} raw
  * @returns {{ merchant: string, platform: string, items: Array<{name: string, quantity: number, amount: number, person: string}>,
- *   fees: Array<{name: string, amount: number}>, total: number | null }}
+ *   fees: Array<{name: string, amount: number, appliesTo: string}>, total: number | null }}
  */
 export function normalizeReceipt(raw) {
   const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -100,7 +107,8 @@ export function normalizeReceipt(raw) {
     const name = cleanText(e.name);
     const amount = toNumber(e.amount);
     if (!name || amount === null || amount === 0) continue;
-    fees.push({ name, amount });
+    // only a discount is put on an item
+    fees.push({ name, amount, appliesTo: amount < 0 ? cleanText(e.appliesTo) : '' });
   }
   const total = toNumber(obj.total);
   return {
@@ -176,10 +184,14 @@ export function newLineId() {
   return `l${Date.now().toString(36)}${lineSeq.toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 }
 
-/** A blank line; items start charged, fees don't. */
+/**
+ * A blank line: an item, or a fee / discount split by what everyone ordered.
+ * Items start charged, fees don't (a fee added by hand or read off a receipt
+ * is ticked by whoever adds it).
+ */
 export function blankLine(kind = LINE_KIND.ITEM) {
   const isFee = kind === LINE_KIND.FEE;
-  return {
+  const line = {
     id: newLineId(),
     kind: isFee ? LINE_KIND.FEE : LINE_KIND.ITEM,
     name: '',
@@ -189,11 +201,34 @@ export function blankLine(kind = LINE_KIND.ITEM) {
     assignees: [],
     person: ''
   };
+  if (isFee) Object.assign(line, { split: SPLIT.RATIO, itemIds: [] });
+  return line;
+}
+
+/**
+ * The items a discount read off a receipt was for: the items whose name is
+ * the one the receipt gave (every one of them: buy one get one is often two
+ * lines of the same dish), else the ones containing it. None when unsure.
+ *
+ * @param {string} name appliesTo from the receipt
+ * @param {Array} items Item lines.
+ * @return {Array<string>} line ids
+ */
+export function matchItemLines(name, items = []) {
+  const want = normalizeName(name);
+  if (want.length < 2) return [];
+  const exact = items.filter((l) => normalizeName(l.name) === want);
+  if (exact.length) return exact.map((l) => l.id);
+  return items.filter((l) => {
+    const have = normalizeName(l.name);
+    return have.length >= 2 && (have.includes(want) || want.includes(have));
+  }).map((l) => l.id);
 }
 
 /**
  * Lines for a recognised receipt: items ticked and pre-assigned when the
- * printed name matches one player, fees unticked and unassigned.
+ * printed name matches one player; fees and discounts ticked and split by
+ * what everyone ordered, or put on the item a discount was read as being for.
  *
  * @param {ReturnType<typeof normalizeReceipt>} receipt
  * @param {Array<{uid: string, name: string}>} people
@@ -210,11 +245,17 @@ export function linesFromReceipt(receipt, people = []) {
       person: it.person || ''
     };
   });
-  const fees = (receipt?.fees || []).map((f) => ({
-    ...blankLine(LINE_KIND.FEE),
-    name: f.name,
-    amount: f.amount
-  }));
+  const fees = (receipt?.fees || []).map((f) => {
+    const itemIds = f.appliesTo ? matchItemLines(f.appliesTo, items) : [];
+    return {
+      ...blankLine(LINE_KIND.FEE),
+      name: f.name,
+      amount: f.amount,
+      charged: true,
+      split: itemIds.length ? SPLIT.ITEMS : SPLIT.RATIO,
+      itemIds
+    };
+  });
   return [...items, ...fees];
 }
 
@@ -225,7 +266,8 @@ export function isBlankLine(line) {
 
 /**
  * What's wrong with an expense before it can be saved.
- * - `unassigned`: charged lines nobody was picked for
+ * - `unassigned`: charged lines that fall on nobody: no one picked, or for
+ *   a fee split by items, no charged item with someone on it to put it on
  * - `badAmount`: charged lines without a usable amount (items must be > 0)
  * - `empty`: nothing entered at all
  * Blank lines are ignored.
@@ -238,7 +280,7 @@ export function expenseProblems(expense) {
     if (!l.charged) continue;
     const n = toNumber(l.amount);
     if (n === null || n === 0 || (l.kind !== LINE_KIND.FEE && n < 0)) badAmount.push(l.id);
-    if (!(l.assignees || []).length) unassigned.push(l.id);
+    if (!lineCovers(l, lines).length) unassigned.push(l.id);
   }
   const empty = lines.length === 0;
   return { unassigned, badAmount, empty, ok: !empty && unassigned.length === 0 && badAmount.length === 0 };
@@ -342,18 +384,29 @@ export function eventPeople(session) {
  */
 export function serializeExpense(draft, people = []) {
   const nameOf = new Map(people.map((p) => [p.uid, p.name]));
-  const lines = (draft.lines || [])
-    .filter((l) => l && !isBlankLine(l))
-    .map((l) => ({
+  const kept = (draft.lines || []).filter((l) => l && !isBlankLine(l));
+  const itemIds = new Set(kept.filter((l) => l.kind !== LINE_KIND.FEE).map((l) => l.id).filter(Boolean));
+  const lines = kept.map((l) => {
+    const isFee = l.kind === LINE_KIND.FEE;
+    const out = {
       id: l.id || newLineId(),
-      kind: l.kind === LINE_KIND.FEE ? LINE_KIND.FEE : LINE_KIND.ITEM,
+      kind: isFee ? LINE_KIND.FEE : LINE_KIND.ITEM,
       name: cleanText(l.name),
       quantity: Math.max(1, Math.round(toNumber(l.quantity) || 1)),
       amount: toNumber(l.amount) ?? 0,
       charged: !!l.charged,
       assignees: [...new Set(l.assignees || [])].filter(Boolean),
       person: cleanText(l.person)
-    }));
+    };
+    if (isFee) {
+      out.split = lineSplit(l);
+      // which items, for a fee split by items; only items still on it
+      out.itemIds = out.split === SPLIT.ITEMS ? [...new Set(l.itemIds || [])].filter((id) => itemIds.has(id)) : [];
+      // the people come from the items
+      if (out.split !== SPLIT.PEOPLE) out.assignees = [];
+    }
+    return out;
+  });
   const names = {};
   const keep = (uid, fallback) => {
     if (!uid) return;

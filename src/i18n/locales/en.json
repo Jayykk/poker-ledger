@@ -941,7 +941,7 @@
       "items": "Items",
       "fees": "Other charges",
       "chargedHint": "Only ticked lines are charged; untick treats and your own",
-      "feesHint": "Delivery, service fees and order discounts are not charged by default; tick to share them",
+      "feesHint": "Fees and discounts are split by what each person ordered. For buy-one-get-one pick \"Items\"; for a personal coupon or points pick \"People\". Untick anything that is the payer's alone",
       "addItem": "Add item",
       "addFee": "Add charge",
       "namePlaceholder": "Name",
@@ -957,7 +957,7 @@
       "diff": "${amount} off the receipt total",
       "preview": "Each pays {name}",
       "previewEmpty": "Nothing to collect from others yet",
-      "needAssign": "{count} charged lines have nobody assigned",
+      "needAssign": "{count} charged line(s) don't fall on anyone yet",
       "needAmount": "{count} charged lines have an invalid amount",
       "save": "Save",
       "remove": "Remove",
@@ -968,7 +968,20 @@
       "noItems": "No items found. Try a clearer screenshot or enter them by hand",
       "needLine": "Add at least one line (upload a screenshot or type it) to save",
       "feesCharged": "${amount} charged",
-      "feesNotCharged": "Not charged"
+      "feesNotCharged": "Not charged",
+      "addDiscount": "Add discount",
+      "splitLabel": "Split",
+      "split": {
+        "ratio": "By order",
+        "items": "Items",
+        "people": "People"
+      },
+      "ratioNote": "Split between {n} by what each ordered",
+      "ratioNone": "No assigned items to split this by yet",
+      "pickItems": "Which items is this discount for?",
+      "pickItemsShort": "Pick items",
+      "noItemsToPick": "No items yet",
+      "itemTreat": "Not charged"
     }
   },
   "timed": {
