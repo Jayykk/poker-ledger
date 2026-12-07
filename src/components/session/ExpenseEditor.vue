@@ -410,8 +410,12 @@ function fromExpense(e) {
     payerUid: e.payerUid,
     lines: (e.lines || []).map((l) => {
       const line = { ...blankLine(l.kind), ...l, assignees: [...(l.assignees || [])] };
-      // A fee saved before there was a choice was split between its people
-      if (line.kind === LINE_KIND.FEE) Object.assign(line, { split: lineSplit(l), itemIds: [...(l.itemIds || [])] });
+      if (line.kind === LINE_KIND.FEE) {
+        // A fee saved before there was a choice was split between its people;
+        // one nobody was put on (left to the payer) splits by order if ticked
+        const untouched = !l.split && !l.charged && !line.assignees.length;
+        Object.assign(line, { split: untouched ? SPLIT.RATIO : lineSplit(l), itemIds: [...(l.itemIds || [])] });
+      }
       return line;
     }),
     receiptTotal: e.receiptTotal ?? null,

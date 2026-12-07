@@ -165,6 +165,18 @@ describe('ExpenseEditor fees and discounts', () => {
     expect(debts(w)).toEqual(['Amy$300→$280', 'Bob$100→$80']);
   });
 
+  it('an old fee left to the payer splits by order once ticked', async () => {
+    const w = mountEditor({
+      people: people3,
+      expense: order([{ id: 'f', kind: 'fee', name: '外送費', amount: 40, charged: false, assignees: [] }]),
+    });
+    await flushPromises();
+    await w.find('[aria-expanded="false"]').trigger('click');
+    await w.findAll('input[type="checkbox"]').at(-1).setValue(true);
+    expect(mode(w)).toBe('照比例');
+    expect(debts(w)).toEqual(['Amy$300→$330', 'Bob$100→$110']);
+  });
+
   it('指定品項 asks which items, and the discount goes to whoever had them', async () => {
     const w = mountEditor({
       people: people3,
