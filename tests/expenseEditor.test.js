@@ -126,3 +126,75 @@ describe('overlay layers', () => {
     expect(toast).toBeGreaterThan(editor);
   });
 });
+
+describe('ExpenseEditor fees and discounts', () => {
+  const people3 = [{ uid: 'jay', name: 'Jay' }, { uid: 'amy', name: 'Amy' }, { uid: 'bob', name: 'Bob' }];
+  const order = (fees) => ({
+    id: 'e1',
+    title: 'UE',
+    payerUid: 'jay',
+    createdBy: 'jay',
+    names: { jay: 'Jay', amy: 'Amy', bob: 'Bob' },
+    lines: [
+      { id: 'a', kind: 'item', name: '雞湯', amount: 300, charged: true, assignees: ['amy'] },
+      { id: 'b', kind: 'item', name: '滷肉飯', amount: 100, charged: true, assignees: ['bob'] },
+      ...fees,
+    ],
+  });
+  const debts = (w) => w.findAll('[data-test="debt"]').map((d) => d.text().replace(/\s+/g, ''));
+  const mode = (w) => w.find('[data-test="fee-split"] [aria-checked="true"]').text();
+
+  it('a discount split by order: each pays their part, shown against their items', async () => {
+    const w = mountEditor({
+      people: people3,
+      expense: order([{ id: 'f', kind: 'fee', name: '優惠', amount: -40, charged: true, split: 'ratio', itemIds: [], assignees: [] }]),
+    });
+    await flushPromises();
+    expect(mode(w)).toBe('照比例');
+    expect(w.find('[data-test="ratio-note"]').text()).toBe('照點的金額比例分給 2 人');
+    expect(debts(w)).toEqual(['Amy$300→$270', 'Bob$100→$90']);
+  });
+
+  it('a fee saved before the choice stays between its people', async () => {
+    const w = mountEditor({
+      people: people3,
+      expense: order([{ id: 'f', kind: 'fee', name: '優惠', amount: -40, charged: true, assignees: ['amy', 'bob'] }]),
+    });
+    await flushPromises();
+    expect(mode(w)).toBe('指定人');
+    expect(debts(w)).toEqual(['Amy$300→$280', 'Bob$100→$80']);
+  });
+
+  it('指定品項 asks which items, and the discount goes to whoever had them', async () => {
+    const w = mountEditor({
+      people: people3,
+      expense: order([{ id: 'f', kind: 'fee', name: '買一送一', amount: -100, charged: true, split: 'ratio', itemIds: [], assignees: [] }]),
+    });
+    await flushPromises();
+    await w.find('[data-test="split-items"]').trigger('click');
+    const sheet = w.find('[data-test="item-sheet"]');
+    expect(sheet.exists()).toBe(true);
+    const rows = sheet.findAll('li');
+    expect(rows.map((r) => r.text().replace(/\s+/g, ''))).toEqual(['雞湯Amy$300', '滷肉飯Bob$100']);
+    await rows[1].find('input').setValue(true);
+    await w.findAll('[data-test="item-sheet"] button').find((b) => b.text() === '完成').trigger('click');
+    expect(w.find('[data-test="item-sheet"]').exists()).toBe(false);
+    expect(w.find('[data-test="pick-items"]').text()).toBe('滷肉飯');
+    // Bob's 滷肉飯 was free: he owes nothing, Amy pays for hers
+    expect(debts(w)).toEqual(['Amy$300']);
+  });
+
+  it('新增折扣 turns a typed amount into money off', async () => {
+    const w = mountEditor({ people: people3, expense: order([]) });
+    await flushPromises();
+    // no fee yet: the fees are folded
+    await w.find('[aria-expanded="false"]').trigger('click');
+    await w.find('[data-test="add-discount"]').trigger('click');
+    const input = w.findAll('[data-test="line-amount"]').at(-1);
+    await input.setValue('50');
+    await input.trigger('change');
+    // the stubbed Teleport re-renders its content: look the input up again
+    expect(Number(w.findAll('[data-test="line-amount"]').at(-1).element.value)).toBe(-50);
+    expect(debts(w)).toEqual(['Amy$300→$263', 'Bob$100→$88']);
+  });
+});

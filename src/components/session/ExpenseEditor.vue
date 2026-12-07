@@ -111,7 +111,9 @@
                   :disabled="!canEdit"
                   :placeholder="t('expense.editor.amountPlaceholder')"
                   class="field w-24 flex-shrink-0 text-right"
+                  data-test="line-amount"
                   :class="{ 'border-rose-500': line.charged && problems.badAmount.includes(line.id) }"
+                  @change="fixSign(line)"
                 />
                 <button
                   v-if="canEdit"
@@ -123,7 +125,50 @@
                   <i class="fas fa-trash"></i>
                 </button>
               </div>
-              <div v-if="line.charged || line.person" class="flex items-center gap-2 mt-2 pl-7">
+              <!-- A fee / discount: how it is split, then who or which items -->
+              <div v-if="line.kind === 'fee' && line.charged" class="mt-2 pl-7 space-y-2" data-test="fee-split">
+                <div class="split-row" role="radiogroup" :aria-label="t('expense.editor.splitLabel')">
+                  <button
+                    v-for="mode in SPLIT_MODES"
+                    :key="mode"
+                    type="button"
+                    role="radio"
+                    class="split-opt"
+                    :class="{ on: splitOf(line) === mode }"
+                    :aria-checked="splitOf(line) === mode"
+                    :disabled="!canEdit"
+                    :data-test="`split-${mode}`"
+                    @click="setSplit(line, mode)"
+                  >
+                    {{ t(`expense.editor.split.${mode}`) }}
+                  </button>
+                </div>
+                <p v-if="splitOf(line) === 'ratio'" class="text-xs" :class="assigneeClass(line)" data-test="ratio-note">
+                  {{ coverCount(line) ? t('expense.editor.ratioNote', { n: coverCount(line) }) : t('expense.editor.ratioNone') }}
+                </p>
+                <button
+                  v-else-if="splitOf(line) === 'items'"
+                  type="button"
+                  :disabled="!canEdit"
+                  class="assignee"
+                  :class="assigneeClass(line)"
+                  data-test="pick-items"
+                  @click="openItems(line)"
+                >
+                  <i class="fas fa-utensils mr-1"></i>{{ itemsText(line) }}
+                </button>
+                <button
+                  v-else
+                  type="button"
+                  :disabled="!canEdit"
+                  class="assignee"
+                  :class="assigneeClass(line)"
+                  @click="openAssign(line)"
+                >
+                  <i class="fas fa-user-tag mr-1"></i>{{ assigneeText(line) }}
+                </button>
+              </div>
+              <div v-else-if="line.charged || line.person" class="flex items-center gap-2 mt-2 pl-7">
                 <button
                   v-if="line.charged"
                   type="button"
@@ -140,9 +185,14 @@
               </div>
             </div>
 
-            <button v-if="canEdit" type="button" class="add-line" @click="addLine(group.kind)">
-              <i class="fas fa-plus mr-1"></i>{{ group.addLabel }}
-            </button>
+            <div v-if="canEdit" class="flex gap-2">
+              <button type="button" class="add-line" @click="addLine(group.kind)">
+                <i class="fas fa-plus mr-1"></i>{{ group.addLabel }}
+              </button>
+              <button v-if="group.kind === 'fee'" type="button" class="add-line" data-test="add-discount" @click="addDiscount">
+                <i class="fas fa-tag mr-1"></i>{{ t('expense.editor.addDiscount') }}
+              </button>
+            </div>
           </template>
         </section>
 
@@ -171,9 +221,13 @@
               {{ t('expense.editor.preview', { name: personLabel(draft.payerUid) }) }}
             </div>
             <div v-if="!debts.length" class="text-xs text-gray-500">{{ t('expense.editor.previewEmpty') }}</div>
-            <div v-for="d in debts" :key="d.uid" class="flex justify-between text-sm py-0.5">
-              <span class="text-white">{{ personLabel(d.uid) }}</span>
-              <span class="font-mono text-amber-200">${{ fmt(d.amount) }}</span>
+            <div v-for="d in debts" :key="d.uid" class="flex justify-between gap-2 text-sm py-0.5" data-test="debt">
+              <span class="text-white min-w-0 truncate">{{ personLabel(d.uid) }}</span>
+              <span class="flex-shrink-0">
+                <!-- what their items came to, when fees or discounts changed it -->
+                <span v-if="itemsBefore(d)" class="font-mono text-xs text-gray-500 mr-1">${{ fmt(itemsBefore(d)) }} →</span>
+                <span class="font-mono text-amber-200">${{ fmt(d.amount) }}</span>
+              </span>
             </div>
           </div>
         </section>
@@ -240,6 +294,42 @@
         </div>
       </div>
 
+      <!-- Item sheet: which items a discount is for -->
+      <div v-if="pickingItems" class="fixed inset-0 z-[60] bg-black/60 flex items-end justify-center" @click.self="pickingItems = null">
+        <div
+          class="bg-slate-800 w-full max-w-md rounded-t-2xl p-4"
+          style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px)"
+          data-test="item-sheet"
+        >
+          <div class="text-sm font-bold text-white mb-1">{{ t('expense.editor.pickItems') }}</div>
+          <div class="text-xs text-gray-400 mb-3 truncate">{{ pickingItems.name || '—' }} · ${{ fmt(pickingItems.amount) }}</div>
+          <p v-if="!itemChoices.length" class="text-sm text-gray-400 py-4 text-center">{{ t('expense.editor.noItemsToPick') }}</p>
+          <ul class="space-y-2 mb-4 max-h-[50vh] overflow-y-auto">
+            <li v-for="item in itemChoices" :key="item.id">
+              <label
+                class="flex items-center gap-3 px-3 py-2 rounded-lg border cursor-pointer"
+                :class="pickingItems.itemIds.includes(item.id) ? 'border-emerald-500 bg-emerald-500/10' : 'border-slate-600'"
+              >
+                <input
+                  type="checkbox"
+                  class="w-5 h-5 flex-shrink-0 accent-emerald-500"
+                  :checked="pickingItems.itemIds.includes(item.id)"
+                  @change="toggleItem(item.id)"
+                />
+                <span class="flex-1 min-w-0">
+                  <span class="block text-sm text-white truncate">{{ item.name || '—' }}</span>
+                  <span class="block text-xs text-gray-400 truncate">{{ itemOwners(item) }}</span>
+                </span>
+                <span class="font-mono text-sm text-gray-300 flex-shrink-0">${{ fmt(item.amount) }}</span>
+              </label>
+            </li>
+          </ul>
+          <BaseButton variant="primary" size="sm" fullWidth @click="pickingItems = null">
+            {{ t('expense.editor.done') }}
+          </BaseButton>
+        </div>
+      </div>
+
       <!-- Full receipt image -->
       <div
         v-if="showImage && previewUrl"
@@ -262,9 +352,12 @@ import { useConfirm } from '../../composables/useConfirm.js';
 import { useEventExpenses, prewarmReceiptRecognition } from '../../composables/useEventExpenses.js';
 import { RECOGNITION_ERROR } from '../../utils/cardRecognition.js';
 import {
-  LINE_KIND, blankLine, isBlankLine, linesFromReceipt, expenseProblems, expenseDebts,
-  chargedTotal, serializeExpense, receiptTitle,
+  LINE_KIND, SPLIT, blankLine, isBlankLine, linesFromReceipt, expenseProblems, expenseDebts,
+  chargedTotal, serializeExpense, receiptTitle, lineSplit, lineCovers, itemTotals,
 } from '../../utils/eventExpenses.js';
+
+// How a fee / discount is split (expenseShares.js), in the order offered
+const SPLIT_MODES = [SPLIT.RATIO, SPLIT.ITEMS, SPLIT.PEOPLE];
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -289,9 +382,11 @@ const draft = ref(emptyDraft());
 let initialJson = '';
 const saving = ref(false);
 const assigning = ref(null);
+// The fee / discount whose items are being picked
+const pickingItems = ref(null);
 const previewUrl = ref(null);
 const showImage = ref(false);
-// Fees are the payer's to absorb by default, so their section starts folded
+// Folded until there is a fee being collected
 const feesOpen = ref(false);
 const cameraInput = ref(null);
 const fileInput = ref(null);
@@ -313,7 +408,12 @@ function fromExpense(e) {
     id: e.id,
     title: e.title || '',
     payerUid: e.payerUid,
-    lines: (e.lines || []).map((l) => ({ ...blankLine(l.kind), ...l, assignees: [...(l.assignees || [])] })),
+    lines: (e.lines || []).map((l) => {
+      const line = { ...blankLine(l.kind), ...l, assignees: [...(l.assignees || [])] };
+      // A fee saved before there was a choice was split between its people
+      if (line.kind === LINE_KIND.FEE) Object.assign(line, { split: lineSplit(l), itemIds: [...(l.itemIds || [])] });
+      return line;
+    }),
     receiptTotal: e.receiptTotal ?? null,
     names: { ...(e.names || {}) },
     createdBy: e.createdBy,
@@ -327,6 +427,7 @@ watch(() => props.modelValue, (open) => {
   draft.value = props.expense ? fromExpense(props.expense) : emptyDraft();
   initialJson = snapshot();
   assigning.value = null;
+  pickingItems.value = null;
   showImage.value = false;
   feesOpen.value = draft.value.lines.some((l) => l.kind === LINE_KIND.FEE && l.charged);
   revokePreview();
@@ -388,6 +489,12 @@ const feeSummary = computed(() => {
 });
 const charged = computed(() => chargedTotal(draft.value.lines));
 const debts = computed(() => expenseDebts(draft.value));
+// What each person's items came to before fees / discounts, whole dollars
+const itemsOf = computed(() => itemTotals(draft.value));
+function itemsBefore(debt) {
+  const before = Math.round(itemsOf.value[debt.uid] || 0);
+  return before && before !== debt.amount ? before : 0;
+}
 const receiptDiff = computed(() => {
   const total = Number(draft.value.receiptTotal);
   if (!draft.value.receiptTotal || !Number.isFinite(total)) return 0;
@@ -407,7 +514,7 @@ function lineClass(line) {
 }
 
 function assigneeClass(line) {
-  if (line.assignees.length) return 'text-emerald-300 border-emerald-500/40';
+  if (coverCount(line)) return 'text-emerald-300 border-emerald-500/40';
   // Red only once the line has content (a blank line is just dropped)
   return problems.value.unassigned.includes(line.id)
     ? 'text-rose-300 border-rose-500/60'
@@ -422,15 +529,66 @@ function assigneeText(line) {
   return line.assignees.map((uid) => personLabel(uid)).join('、');
 }
 
-function addLine(kind) {
-  const line = blankLine(kind);
+function addLine(kind, extra = {}) {
+  const line = { ...blankLine(kind), ...extra };
   // A fee someone adds by hand is one they mean to share.
-  if (kind === LINE_KIND.FEE) line.charged = true;
+  if (kind === LINE_KIND.FEE) {
+    line.charged = true;
+    feesOpen.value = true;
+  }
   draft.value.lines.push(line);
+  return line;
+}
+
+// A discount: a fee whose amount is taken off, whichever sign is typed
+function addDiscount() {
+  addLine(LINE_KIND.FEE, { discount: true });
+}
+function fixSign(line) {
+  const n = Number(line.amount);
+  if (line.discount && Number.isFinite(n) && n > 0) line.amount = -n;
 }
 
 function removeLine(id) {
   draft.value.lines = draft.value.lines.filter((l) => l.id !== id);
+}
+
+// ── How a fee / discount is split ────────────────
+const splitOf = (line) => lineSplit(line);
+const coverCount = (line) => lineCovers(line, draft.value.lines).length;
+
+function setSplit(line, mode) {
+  if (!canEdit.value || !SPLIT_MODES.includes(mode)) return;
+  line.split = mode;
+  if (!Array.isArray(line.itemIds)) line.itemIds = [];
+  if (mode === SPLIT.ITEMS && !line.itemIds.length) openItems(line);
+  if (mode === SPLIT.PEOPLE && !line.assignees.length) openAssign(line);
+}
+
+// Items that a discount can be put on: every item with something in it
+const itemChoices = computed(() => draft.value.lines.filter((l) => l.kind !== LINE_KIND.FEE && !isBlankLine(l)));
+
+function itemOwners(item) {
+  if (!item.charged) return t('expense.editor.itemTreat');
+  if (!item.assignees.length) return t('expense.editor.unassigned');
+  return item.assignees.map((uid) => personLabel(uid)).join('、');
+}
+
+function itemsText(line) {
+  const ids = new Set(line.itemIds || []);
+  const names = itemChoices.value.filter((l) => ids.has(l.id)).map((l) => l.name || '—');
+  return names.length ? names.join('、') : t('expense.editor.pickItemsShort');
+}
+
+function openItems(line) {
+  if (!canEdit.value) return;
+  pickingItems.value = line;
+}
+
+function toggleItem(id) {
+  const line = pickingItems.value;
+  if (!line) return;
+  line.itemIds = line.itemIds.includes(id) ? line.itemIds.filter((x) => x !== id) : [...line.itemIds, id];
 }
 
 function openAssign(line) {
@@ -473,6 +631,8 @@ async function onFile(event) {
     draft.value.lines = [...draft.value.lines.filter((l) => !isBlankLine(l)), ...added];
     if (!draft.value.title.trim()) draft.value.title = receiptTitle(receipt).slice(0, 100);
     if (!draft.value.receiptTotal && receipt.total) draft.value.receiptTotal = receipt.total;
+    // fees read off the receipt are collected: show them
+    if (added.some((l) => l.kind === LINE_KIND.FEE)) feesOpen.value = true;
     success(t('expense.editor.recognized', { items: receipt.items.length, fees: receipt.fees.length }));
   } catch (e) {
     const code = e?.code || RECOGNITION_ERROR.UNKNOWN;
@@ -551,6 +711,28 @@ onBeforeUnmount(revokePreview);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.split-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgb(var(--tw-white) / 0.05);
+}
+.split-opt {
+  min-width: 0;
+  padding: 6px 4px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgb(var(--tw-white) / 0.65);
+  overflow-wrap: anywhere;
+}
+.split-opt.on {
+  background: rgb(var(--tw-emerald-600));
+  color: #fff;
+}
+.split-opt:disabled { cursor: default; }
 .add-line {
   width: 100%;
   font-size: 13px;
