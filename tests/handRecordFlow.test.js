@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import zhTW from '../src/i18n/locales/zh-TW.json';
-import { splitPot, quickPutIns, handWinners, winnerLabel, handResult } from '../src/utils/handRecordFlow.js';
+import { splitPot, quickPutIns, handWinners, winnerLabel, handResult, bestHandIds } from '../src/utils/handRecordFlow.js';
 import HandHistoryDetail from '../src/components/game/HandHistoryDetail.vue';
 
 const created = [];
@@ -119,6 +119,62 @@ describe('紀錄手牌: three steps, balances by itself', () => {
     expect(by['嘉杰 Jay']).toMatchObject({ chips: 0, winner: true });
     expect(by['阿華'].chips === 0).toBe(true);
     expect(by['阿華'].winner).toBeUndefined();
+  });
+
+  it('③ the best hand is picked as the winner; a tap changes it', async () => {
+    created.length = 0;
+    const w = mountSheet();
+    const chips = w.findAll('.hr-chip');
+    await chips[1].trigger('click'); // 嘉杰 Jay
+    await chips[2].trigger('click'); // 阿華
+    await btn(w, '下一步：填牌').trigger('click');
+    const tap = async (rank, suit) => {
+      await w.findAll('.hr-key.suit').find((k) => k.text() === suit).trigger('click');
+      await w.findAll('.hr-key').find((k) => !k.classes('suit') && k.text() === rank).trigger('click');
+    };
+    // board 8♣ J♠ 10♣ 9♣ 2♥; 嘉杰 Jay A♠ A♣ (a pair), 阿華 J♣ 7♣ (straight flush)
+    await tap('8', '♣'); await tap('J', '♠'); await tap('T', '♣'); await tap('9', '♣'); await tap('2', '♥');
+    await tap('A', '♠'); await tap('A', '♣');
+    await tap('J', '♣'); await tap('7', '♣');
+    await btn(w, '下一步：誰贏').trigger('click');
+    const won = () => w.findAll('.hr-chip.on').map((c) => c.text());
+    expect(won()).toEqual(['🏆阿華']);
+    expect(w.find('[data-test="auto-winner"]').exists()).toBe(true);
+
+    // the recorder's own pick stays, also after going back and forth
+    await w.findAll('.hr-chip').find((c) => c.text().includes('嘉杰 Jay')).trigger('click');
+    expect(won()).toEqual(['🏆嘉杰 Jay', '🏆阿華']);
+    expect(w.find('[data-test="auto-winner"]').exists()).toBe(false);
+    await btn(w, '上一步').trigger('click');
+    await btn(w, '下一步：誰贏').trigger('click');
+    expect(won()).toEqual(['🏆嘉杰 Jay', '🏆阿華']);
+  });
+});
+
+describe('the winner the cards say (bestHandIds)', () => {
+  const board = ['8♣', 'J♠', '10♣', '9♣', '2♥'];
+  const p = (playerId, cards, mucked = false) => ({ playerId, cards, mucked });
+
+  it('the straight flush beats the aces', () => {
+    expect(bestHandIds(board, [p('joy', ['A♠', 'A♣']), p('daniel', ['J♣', '7♣'])])).toEqual(['daniel']);
+  });
+
+  it('kickers decide; an equal hand splits', () => {
+    const b = ['K♠', 'K♦', '7♥', '4♣', '2♦'];
+    expect(bestHandIds(b, [p('a', ['A♥', '3♠']), p('b', ['Q♥', '3♦'])])).toEqual(['a']);
+    expect(bestHandIds(b, [p('a', ['A♥', '3♠']), p('b', ['A♦', '3♣'])])).toEqual(['a', 'b']);
+  });
+
+  it('a mucked player is left out; one shown hand against mucks wins', () => {
+    expect(bestHandIds(board, [p('joy', [], true), p('daniel', ['A♠', '3♦'])])).toEqual(['daniel']);
+  });
+
+  it('none when the cards can\'t tell', () => {
+    expect(bestHandIds(board.slice(0, 4), [p('a', ['A♠', 'A♦']), p('b', ['K♠', 'K♦'])])).toEqual([]); // no river
+    expect(bestHandIds(board, [p('a', ['A♠']), p('b', ['K♠', 'K♦'])])).toEqual([]); // a card missing
+    expect(bestHandIds(board, [p('a', [], true), p('b', [], true)])).toEqual([]); // nobody showed
+    expect(bestHandIds(board, [p('a', ['8♣', 'A♦']), p('b', ['K♠', 'K♦'])])).toEqual([]); // 8♣ twice
+    expect(bestHandIds(board, [p('a', ['X♣', 'A♦']), p('b', ['K♠', 'K♦'])])).toEqual([]); // unreadable
   });
 });
 

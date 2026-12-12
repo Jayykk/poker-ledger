@@ -1,5 +1,8 @@
 // Money for 紀錄手牌 (HandRecordSheet): the losers' put-ins make the pot,
 // the winners split it — so a recorded hand always balances to zero.
+// And who won, as the cards say, picked for the recorder to confirm.
+
+import { cardInt, handScore, toSolverCard } from '../../functions/src/utils/handScore.js';
 
 /**
  * Split a pot between winners in whole chips (leftover to the earlier ones).
@@ -74,4 +77,28 @@ export function handResult(p, players = []) {
   if (won) return { text: amount ? `🏆 ${amount}` : '🏆', tone: 'win' };
   if (chips) return { text: amount, tone: chips > 0 ? 'win' : 'loss' };
   return { text: '—', tone: 'none' };
+}
+
+/**
+ * Who the cards say won a hand: the best hand among the players who showed
+ * both hole cards, every one of them on a tie. Only when that can be told: a
+ * full board, every player either showing two cards or mucked, every card
+ * readable and none seen twice. Otherwise none (the recorder picks).
+ *
+ * @param {Array<string>} communityCards
+ * @param {Array<{ playerId: string, cards: Array<string>, mucked?: boolean }>} players
+ * @return {Array<string>} playerIds
+ */
+export function bestHandIds(communityCards = [], players = []) {
+  const board = (communityCards || []).map(toSolverCard);
+  if (board.length !== 5) return [];
+  const shown = (players || []).filter((p) => !p.mucked);
+  if (!shown.length || shown.some((p) => (p.cards || []).length !== 2)) return [];
+  const hands = shown.map((p) => ({ id: p.playerId, cards: p.cards.map(toSolverCard) }));
+  const all = [...board, ...hands.flatMap((h) => h.cards)];
+  if (all.some((c) => !c) || new Set(all).size !== all.length) return [];
+  const boardInts = board.map(cardInt);
+  const scored = hands.map((h) => ({ id: h.id, score: handScore([...h.cards.map(cardInt), ...boardInts]) }));
+  const top = Math.max(...scored.map((h) => h.score));
+  return scored.filter((h) => h.score === top).map((h) => h.id);
 }
