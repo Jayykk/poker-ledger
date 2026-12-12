@@ -470,6 +470,7 @@
       "mucked": "蓋牌",
       "whoWon": "誰贏了這手？",
       "whoWonHint": "可多選＝平分底池",
+      "autoWinner": "已依牌力選出贏家，可再調整",
       "putIn": "各自投入",
       "clear": "清除",
       "potBalanced": "底池 {pot} · 自動平衡 ✅",

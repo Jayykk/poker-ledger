@@ -470,6 +470,7 @@
       "mucked": "マック",
       "whoWon": "勝ったのは？",
       "whoWonHint": "複数選択でポットを分割",
+      "autoWinner": "役の強さで選びました。変更できます",
       "putIn": "投入額",
       "clear": "クリア",
       "potBalanced": "ポット {pot} · 自動で一致 ✅",

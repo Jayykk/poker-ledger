@@ -116,6 +116,7 @@
         <div>
           <div class="hr-title">{{ $t('hand.flow.whoWon') }}</div>
           <div class="hr-sub">{{ $t('hand.flow.whoWonHint') }}</div>
+          <div v-if="autoPicked" class="hr-sub text-amber-300" data-test="auto-winner">{{ $t('hand.flow.autoWinner') }}</div>
         </div>
         <div class="flex flex-wrap gap-2">
           <button
@@ -124,7 +125,7 @@
             type="button"
             class="hr-chip"
             :class="{ on: p.winner }"
-            @click="p.winner = !p.winner"
+            @click="toggleWinner(p)"
           >
             <span v-if="p.winner">🏆</span><span class="truncate">{{ p.playerName }}</span>
           </button>
@@ -193,7 +194,7 @@ import { SUITS, DEFAULT_BUY_IN } from '../../utils/constants.js';
 import { evaluateHand } from '../../utils/pokerHandEvaluator.js';
 import { applyAssignments } from '../../utils/cardRecognition.js';
 import { formatNumber } from '../../utils/formatters.js';
-import { splitPot, quickPutIns } from '../../utils/handRecordFlow.js';
+import { splitPot, quickPutIns, bestHandIds } from '../../utils/handRecordFlow.js';
 import BaseModal from '../common/BaseModal.vue';
 import BaseButton from '../common/BaseButton.vue';
 import CardRecognitionPanel from './CardRecognitionPanel.vue';
@@ -340,6 +341,21 @@ function handleRecognitionApply(assignments) {
 }
 
 // ── ③ result ──
+// The winner is picked from the cards when they tell (the best hand shown),
+// until the recorder picks one themselves
+const winnerTouched = ref(false);
+const autoPicked = ref(false);
+function pickWinnersFromCards() {
+  if (winnerTouched.value) return;
+  const ids = new Set(bestHandIds(handRecord.value.communityCards, participants.value));
+  participants.value.forEach((p) => { p.winner = ids.has(p.playerId); });
+  autoPicked.value = ids.size > 0;
+}
+function toggleWinner(p) {
+  p.winner = !p.winner;
+  winnerTouched.value = true;
+  autoPicked.value = false;
+}
 const quickAmounts = computed(() => quickPutIns({ bigBlind: props.bigBlind, baseBuyIn: props.baseBuyIn }));
 const pot = computed(() => losers.value.reduce((s, p) => s + Math.max(0, Number(p.putIn) || 0), 0));
 const shares = computed(() => splitPot(pot.value, winners.value.map((p) => p.playerId)));
@@ -360,6 +376,7 @@ function next() {
     suit.value = '';
     cursor.value = firstEmpty(0);
   }
+  if (step.value === 3) pickWinnersFromCards();
 }
 
 const saving = ref(false);
@@ -398,6 +415,8 @@ function reset() {
   recognitionPanel.value?.reset?.();
   showPhoto.value = false;
   step.value = 1;
+  winnerTouched.value = false;
+  autoPicked.value = false;
   suit.value = '';
   cursor.value = null;
   handRecord.value.communityCards = [];

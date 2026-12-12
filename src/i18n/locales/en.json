@@ -470,6 +470,7 @@
       "mucked": "Mucked",
       "whoWon": "Who won it?",
       "whoWonHint": "Pick several to split the pot",
+      "autoWinner": "Picked from the cards; tap to change",
       "putIn": "Put in",
       "clear": "Clear",
       "potBalanced": "Pot {pot} · balances ✅",
