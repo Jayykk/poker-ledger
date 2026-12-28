@@ -139,6 +139,8 @@ if ('serviceWorker' in navigator) {
 })();
 
 // Import views
+import { useAuthStore } from './store/modules/auth.js';
+import { returnsAfterLogin } from './utils/loginReturn.js';
 import LoginView from './views/LoginView.vue';
 import LobbyView from './views/LobbyView.vue';
 import GameView from './views/GameView.vue';
@@ -231,7 +233,7 @@ import { logger } from "./utils/logger.js";
       { path: '/report', name: 'Report', component: ReportView, meta: { requiresAuth: true } },
       { path: '/report/:gameId', name: 'ReportDetail', component: ReportView, meta: { requiresAuth: true } },
       { path: '/daily-report', name: 'DailyReport', component: DailyReportView, meta: { requiresAuth: true } },
-      { path: '/year-review/:year?', name: 'YearReview', component: YearReviewView, meta: { requiresAuth: true } },
+      { path: '/year-review/:year?', name: 'YearReview', component: YearReviewView, meta: { requiresAuth: true, returnAfterLogin: true } },
       { path: '/profile', name: 'Profile', component: ProfileView, meta: { requiresAuth: true } },
       // 稱號圖鑑
       { path: '/titles', name: 'Titles', component: TitlesView, meta: { requiresAuth: true } },
@@ -280,10 +282,8 @@ import { logger } from "./utils/logger.js";
 
   // Navigation guard: store intended path for post-login redirect
   router.beforeEach((to, from, next) => {
-    if (to.meta.requiresAuth !== false && to.path !== '/login') {
-      if (to.params.gameId || to.params.sessionId) {
-        sessionStorage.setItem('liff_redirect', to.fullPath);
-      }
+    if (returnsAfterLogin(to, useAuthStore(pinia).isAuthenticated)) {
+      sessionStorage.setItem('liff_redirect', to.fullPath);
     }
     next();
   });
