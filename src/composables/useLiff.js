@@ -5,6 +5,7 @@ import { rowCash, formatCashAmount, roundCashTotal, formatCashTotal } from '../u
 import { liffLink } from '../utils/liffLink.js';
 import { summarizeTournamentSettlement, bountyDetail } from '../utils/tournamentSettlementSummary.js';
 import { buildSessionSummaryBubble } from '../utils/sessionSummaryCard.js';
+import { buildYearReviewBubble } from '../utils/yearReviewCard.js';
 
 const LIFF_ID = import.meta.env.VITE_LIFF_ID || '';
 // LINE Flex Message altText is limited; truncate settlement reports for the preview
@@ -1055,6 +1056,22 @@ const shareSessionSummary = async (session, summary, expenses = []) => {
 };
 
 /**
+ * 年度回顧 card via the LINE share picker (the player picks the chat).
+ * @returns {Promise<'shared'|'cancelled'|'failed'>}
+ */
+const shareYearReview = async (review, { name = '', uri = '' } = {}) => {
+  if (!review || !pickerReady()) return 'failed';
+  try {
+    const contents = buildYearReviewBubble(review, { name, uri });
+    const result = await liff.shareTargetPicker([{ type: 'flex', altText: truncateAltText(`✨ ${name || '我'}的 ${review.year} 牌桌回顧`), contents }]);
+    return result ? 'shared' : 'cancelled';
+  } catch (err) {
+    console.error('[LIFF] shareYearReview failed:', err);
+    return 'failed';
+  }
+};
+
+/**
  * Close LIFF window (only works inside LINE client)
  */
 const closeLiff = () => {
@@ -1097,6 +1114,7 @@ export function useLiff() {
     sendSessionUpdateMessage,
     shareSessionTableCard,
     shareSessionSummary,
+    shareYearReview,
     closeLiff,
     toggleLineNotify,
   };

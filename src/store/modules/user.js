@@ -39,6 +39,8 @@ export const useUserStore = defineStore('user', () => {
 
   const history = ref([]);
   const projectedHistory = ref([]);
+  // false until the first snapshot: an empty history is not "no games" yet
+  const historyLoaded = ref(false);
   const stats = ref({
     games: 0,
     totalProfit: 0,
@@ -101,6 +103,7 @@ export const useUserStore = defineStore('user', () => {
       unsubscribeHistorySub = null;
     }
 
+    historyLoaded.value = false;
     const historySubQuery = query(
       collection(db, 'users', userId, 'history_sub'),
       orderBy('projectionUpdatedAt', 'desc')
@@ -111,6 +114,7 @@ export const useUserStore = defineStore('user', () => {
         normalizeHistoryRecord({ gameId: docSnap.id, ...docSnap.data() }, docSnap.id)
       );
       rebuildHistory();
+      historyLoaded.value = true;
     });
   };
 
@@ -229,6 +233,7 @@ export const useUserStore = defineStore('user', () => {
 
   return {
     history,
+    historyLoaded,
     stats,
     sortedHistory,
     formattedHistory,

@@ -37,6 +37,13 @@
       </div>
     </BaseCard>
 
+    <!-- January: last year's 年度回顧 -->
+    <button v-if="reviewYear" type="button" class="lobby-review" @click="$router.push(`/year-review/${reviewYear}`)">
+      <span class="text-2xl">✨</span>
+      <span class="flex-1 text-left"><b>{{ $t('yearReview.title', { year: reviewYear }) }}</b><small>{{ $t('yearReview.lobbyHint') }}</small></span>
+      <i class="fas fa-chevron-right"></i>
+    </button>
+
     <!-- Main actions: right under the stats -->
     <div class="grid grid-cols-2 gap-3 mb-6">
       <button type="button" class="lobby-main primary" @click="showCreateModal = true">
@@ -519,6 +526,7 @@ import { useTournamentClock } from '../composables/useTournamentClock.js';
 import { useTableTemplates } from '../composables/useTableTemplates.js';
 import { useSessions, sortSessions, MY_SESSIONS_LIMIT } from '../composables/useSessions.js';
 import { isInvited } from '../utils/sessionFlow.js';
+import { isReviewSeason, latestReviewYear, yearRecords } from '../utils/yearReview.js';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -532,6 +540,12 @@ const { withLoading, stopLoading } = useLoading();
 
 
 const stats = computed(() => userStore.stats);
+
+// Only with games that year: nobody is sent to an empty page
+const reviewYear = computed(() => {
+  const year = isReviewSeason() ? latestReviewYear() : null;
+  return year && yearRecords(user.value?.uid, userStore.history, year).length ? year : null;
+});
 
 // Career P&L can be hidden (the 👁 next to it); the choice is remembered.
 const readHideProfit = () => {
@@ -928,6 +942,18 @@ onUnmounted(() => {
   max-height: 0;
   opacity: 0;
 }
+.lobby-review {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.9rem;
+  color: #fff;
+  background: linear-gradient(100deg, #5b21b6, #4338ca);
+}
+.lobby-review small { display: block; opacity: 0.8; }
 .lobby-main {
   display: flex;
   align-items: center;
