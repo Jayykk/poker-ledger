@@ -27,8 +27,11 @@ const DEFAULT_REPO = 'Jayykk/poker-ledger-errors';
 // errors can't spam the repo; later ones are still counted in Firestore.
 export const MAX_NEW_ISSUES_PER_DAY = 20;
 
+// Ids of the latest reports kept per error, to spot one sent twice
+const RECENT_IDS = 20;
+
 const LIMITS = {
-  message: 500, stack: 4000, context: 80, route: 200, build: 60, userAgent: 300,
+  reportId: 40, message: 500, stack: 4000, context: 80, route: 200, build: 60, userAgent: 300,
 };
 
 /**
@@ -169,14 +172,19 @@ export async function reportClientError(data, {
   const report = sanitizeReport(data);
   if (!report) return { ok: false };
   const signature = errorSignature(report);
+  const reportId = clip(data.reportId, LIMITS.reportId);
   const ref = db.collection(ERRORS_COLLECTION).doc(signature);
   const dayRef = db.collection(ERRORS_COLLECTION).doc(`_day_${taipeiDay(now)}`);
 
   // Count it; decide whether this one needs a new issue (and fits today's cap)
-  const { count, issueNumber, wantsIssue } = await db.runTransaction(async (t) => {
+  const { count, issueNumber, wantsIssue, resent } = await db.runTransaction(async (t) => {
     const [snap, daySnap] = await Promise.all([t.get(ref), t.get(dayRef)]);
     const prev = snap.exists ? snap.data() : null;
-    const next = (prev?.count || 0) + 1;
+    // Sent again because our answer never reached the phone: already counted
+    // (its issue may still be missing, if we stopped before opening it)
+    const recentIds = prev?.recentIds || [];
+    const again = !!reportId && recentIds.includes(reportId);
+    const next = (prev?.count || 0) + (again ? 0 : 1);
     // issueFiling: another report of this error is opening its issue right now
     const filing = prev?.issueFiling && now - prev.issueFiling < 60 * 1000;
     const newIssue = !prev?.issueNumber && !filing
@@ -187,12 +195,13 @@ export async function reportClientError(data, {
       count: next,
       lastSeen: now,
       lastSample: report,
+      ...(reportId && !again ? { recentIds: [...recentIds, reportId].slice(-RECENT_IDS) } : {}),
       ...(prev ? {} : { firstSeen: now }),
       ...(newIssue ? { issueFiling: now } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
     if (newIssue) t.set(dayRef, { newIssues: FieldValue.increment(1) }, { merge: true });
-    return { count: next, issueNumber: prev?.issueNumber || null, wantsIssue: newIssue };
+    return { count: next, issueNumber: prev?.issueNumber || null, wantsIssue: newIssue, resent: again };
   });
 
   const token = env.ERRORS_GITHUB_TOKEN;
@@ -219,7 +228,7 @@ export async function reportClientError(data, {
       await ref.set({ issueNumber: issue.number }, { merge: true });
       return { ok: true, signature, count, issue: issue.number };
     }
-    if (issueNumber && isMilestone(count)) {
+    if (issueNumber && !resent && isMilestone(count)) {
       await github(`/repos/${repo}/issues/${issueNumber}/comments`, {
         method: 'POST',
         token,

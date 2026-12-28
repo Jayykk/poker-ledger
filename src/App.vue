@@ -118,6 +118,7 @@ import ToastNotification from './components/common/ToastNotification.vue';
 import ActionNotification from './components/common/ActionNotification.vue';
 import ConfirmDialog from './components/common/ConfirmDialog.vue';
 import { STORAGE_KEYS } from './utils/constants.js';
+import { createAwakeClock, withAwakeTimeout as withTimeout } from './utils/awakeTime.js';
 import { refreshPushDevice, updatePushLocale } from './utils/webPush.js';
 
 const router = useRouter();
@@ -241,25 +242,22 @@ const dbg = (msg) => {
   logger.debug(`[DBG] ${msg}`);
 };
 
-// Promise with timeout helper
-const withTimeout = (promise, ms, label) => {
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} timeout (${ms}ms)`)), ms))
-  ]);
-};
-
 // App start that takes this long is reported with how long each step took
-// (a link that "spins and never opens" — which step was it?)
+// (a link that "spins and never opens" — which step was it?). Running time
+// only: minutes in the background aren't a slow start (utils/awakeTime.js).
 const SLOW_START_MS = 20000;
+
+// Start gave up and showed the login page: the page that was being opened, for
+// when the saved session turns up after all (see the user watch below)
+let startGaveUpAt = '';
 
 // Initialize auth
 onMounted(async () => {
-  const startedAt = Date.now();
+  const clock = createAwakeClock();
   const stepMs = {};
   const timed = async (label, run) => {
-    const t0 = Date.now();
-    try { return await run(); } finally { stepMs[label] = Date.now() - t0; }
+    const t0 = clock.elapsed();
+    try { return await run(); } finally { stepMs[label] = clock.elapsed() - t0; }
   };
   try {
     dbg(`📍 URL: ${window.location.href}`);
@@ -388,12 +386,15 @@ onMounted(async () => {
   } catch (err) {
     dbg(`❌ Fatal: ${err.message}`);
     // On fatal error, go to login instead of spinning forever
+    const { path, fullPath } = router.currentRoute.value;
+    startGaveUpAt = path === '/' || path === '/login' ? '/lobby' : fullPath;
     router.push('/login');
   } finally {
     authStore.markAuthSettled();
     loading.value = false;
     dbg('🏁 Init complete, loading=false');
-    const totalMs = Date.now() - startedAt;
+    const totalMs = clock.elapsed();
+    clock.stop();
     if (totalMs > SLOW_START_MS) {
       const steps = Object.entries(stepMs).map(([k, ms]) => `${k} ${(ms / 1000).toFixed(1)}s`).join(', ');
       console.error('[App] Slow start:', new Error(`Start took ${Math.round(totalMs / 1000)}s (${steps})`));
@@ -424,7 +425,11 @@ watch(() => authStore.user, async (newUser, oldUser) => {
         if (liffRedirect) {
           sessionStorage.removeItem('liff_redirect');
           router.push(liffRedirect);
+        } else if (startGaveUpAt && router.currentRoute.value.path === '/login') {
+          // The session only came back after start had given up on it
+          router.push(startGaveUpAt);
         }
+        startGaveUpAt = '';
       }
     }
   } else if (!newUser) {

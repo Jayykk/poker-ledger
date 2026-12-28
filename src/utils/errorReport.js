@@ -39,6 +39,12 @@ const NOISE = [
   /The user aborted a request/i,
   /Share canceled|NotAllowedError/i,
   /chrome-extension:|moz-extension:|safari-extension:/i,
+  // The request never got an answer: the phone's connection dropped. (Whole
+  // message only — "Failed to fetch dynamically imported module" is ours.)
+  /^TypeError: (Load failed|Failed to fetch|NetworkError when attempting to fetch resource\.?)( \([^)]*\))?$/i,
+  /auth\/network-request-failed/i,
+  // A callable with HTTP status 0, i.e. no response; a real failure has one
+  /^FirebaseError: internal \[0\]/i,
 ];
 
 // Caught and shown to the user as they should be: a wrong password, a seat
@@ -49,6 +55,8 @@ const EXPECTED = [
   /BUY_IN_CLOSED|REENTRY_LIMIT|已滿座/,
   /Envelopes are locked|Only the host can|Eliminator must be another player|Player is not eliminated/i,
   /Failed to copy/i,
+  // The device already has this account's passkey; the profile page says so
+  /ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED/,
 ];
 
 // The built entry bundle (index-<hash>.js) and the commit it came from
@@ -139,7 +147,9 @@ function bumpAttempts(id) {
  */
 async function deliver(payload) {
   const { id, attempts, ...body } = payload;
-  const res = await httpsCallable(functions, 'reportClientError')(body);
+  // reportId: a report that landed but whose answer got lost is sent again —
+  // the server counts it once
+  const res = await httpsCallable(functions, 'reportClientError')({ ...body, reportId: id });
   if (res?.data?.ok !== true) throw new Error('report not accepted');
   return res;
 }
@@ -165,7 +175,8 @@ export async function flushQueuedErrors() {
   flushing = true;
   try {
     for (const payload of list) {
-      if (sending.has(payload.id)) continue;
+      // Being sent, or sent since the list was read
+      if (sending.has(payload.id) || !readQueue().some((p) => p.id === payload.id)) continue;
       await deliverQueued({ ...payload, signedIn: true });
     }
   } finally {

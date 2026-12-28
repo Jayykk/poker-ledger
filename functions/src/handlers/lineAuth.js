@@ -16,6 +16,29 @@ const LINE_VERIFY_URL = 'https://api.line.me/oauth2/v2.1/verify';
 
 export const LINE_LINKS = 'lineLinks';
 
+// Waits before trying LINE again when the connection itself failed
+const RETRY_DELAYS_MS = [300, 900];
+
+/**
+ * GET from LINE, tried again when no answer came ("fetch failed": the
+ * connection dropped). An answer, even an error status, is returned as is.
+ * @param {Function} fetchImpl fetch
+ * @param {string} url
+ * @param {object} [options] fetch options
+ * @return {Promise<Response>}
+ */
+async function fetchLine(fetchImpl, url, options) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetchImpl(url, options);
+    } catch (err) {
+      if (attempt >= RETRY_DELAYS_MS.length) throw err;
+      console.warn('LINE API unreachable, retrying:', err.cause?.code || err.message);
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+    }
+  }
+}
+
 /**
  * The account a LINE user gets when nothing is bound to it.
  * @param {string} lineUserId LINE userId
@@ -38,7 +61,7 @@ export async function fetchLineProfile(accessToken, { env = process.env, fetchIm
 
   const channelId = env.LINE_CHANNEL_ID;
   if (channelId) {
-    const verifyRes = await fetchImpl(`${LINE_VERIFY_URL}?access_token=${encodeURIComponent(accessToken)}`);
+    const verifyRes = await fetchLine(fetchImpl, `${LINE_VERIFY_URL}?access_token=${encodeURIComponent(accessToken)}`);
     if (!verifyRes.ok) {
       throw new Error(`LINE token verify failed (${verifyRes.status})`);
     }
@@ -48,7 +71,7 @@ export async function fetchLineProfile(accessToken, { env = process.env, fetchIm
     }
   }
 
-  const res = await fetchImpl(LINE_PROFILE_URL, {
+  const res = await fetchLine(fetchImpl, LINE_PROFILE_URL, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) {
