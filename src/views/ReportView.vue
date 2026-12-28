@@ -11,6 +11,15 @@
       </router-link>
     </div>
 
+    <!-- The latest 年度回顧, all year round -->
+    <router-link
+      v-if="reviewYear"
+      :to="`/year-review/${reviewYear}`"
+      class="flex items-center gap-2 mb-6 px-4 py-3 rounded-xl text-sm font-bold text-[#fff] bg-gradient-to-r from-[#5b21b6] to-[#4338ca]"
+    >
+      ✨ {{ $t('yearReview.title', { year: reviewYear }) }}<i class="fas fa-chevron-right ml-auto"></i>
+    </router-link>
+
     <!-- Tab selector -->
     <div class="flex gap-2 mb-6">
       <button
@@ -176,6 +185,7 @@ import { formatNumber, formatDate } from '../utils/formatters.js';
 import { useLiff } from '../composables/useLiff.js';
 import { deliverCSV, filterHistory, generateCSV, historyYears } from '../utils/exportReport.js';
 import { CHART_COLORS } from '../utils/constants.js';
+import { latestReviewYear, yearRecords } from '../utils/yearReview.js';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -184,6 +194,11 @@ const authUid = computed(() => useAuthStore().user?.uid || '');
 const { success, error: showError } = useNotification();
 const { isInLineClient, openInBrowser } = useLiff();
 const { createLineChart, destroyChart } = useChart();
+
+const reviewYear = computed(() => {
+  const year = latestReviewYear();
+  return year && yearRecords(authUid.value, userStore.history, year).length ? year : null;
+});
 
 const activeTab = ref('recent');
 const selectedGameCount = ref(10);

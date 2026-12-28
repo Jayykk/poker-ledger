@@ -149,6 +149,7 @@ import ProfileView from './views/ProfileView.vue';
 import TitlesView from './views/TitlesView.vue';
 import FriendsView from './views/FriendsView.vue';
 import DailyReportView from './views/DailyReportView.vue';
+import YearReviewView from './views/YearReviewView.vue';
 import TournamentClockView from './views/TournamentClockView.vue';
 import BlindStructuresView from './views/BlindStructuresView.vue';
 import BlindStructureSetupView from './views/BlindStructureSetupView.vue';
@@ -232,6 +233,7 @@ import { logger } from "./utils/logger.js";
       { path: '/report', name: 'Report', component: ReportView, meta: { requiresAuth: true, returnAfterLogin: true } },
       { path: '/report/:gameId', name: 'ReportDetail', component: ReportView, meta: { requiresAuth: true } },
       { path: '/daily-report', name: 'DailyReport', component: DailyReportView, meta: { requiresAuth: true } },
+      { path: '/year-review/:year?', name: 'YearReview', component: YearReviewView, meta: { requiresAuth: true, returnAfterLogin: true } },
       { path: '/profile', name: 'Profile', component: ProfileView, meta: { requiresAuth: true } },
       // 稱號圖鑑
       { path: '/titles', name: 'Titles', component: TitlesView, meta: { requiresAuth: true } },
