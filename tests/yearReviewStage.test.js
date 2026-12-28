@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SCENES, at, chipDrops, chipPiles, crownStart,
+  SCENES, at, chipDrops, chipPiles, crownStart, gameKinds,
 } from '../src/utils/yearReviewScenes.js';
+import { buildYearReview } from '../src/utils/yearReview.js';
 import { gestureOf } from '../src/utils/yearReviewStage.js';
 
 const review = (over = {}) => ({
@@ -26,10 +27,21 @@ describe('gestureOf', () => {
 
 describe('chips', () => {
   it('keeps the piles in proportion, at most 12 high', () => {
-    expect(chipPiles(40, 20)).toEqual({ cash: 12, tournament: 6 });
-    expect(chipPiles(3, 1)).toEqual({ cash: 3, tournament: 1 });
-    expect(chipPiles(200, 1)).toEqual({ cash: 12, tournament: 1 });
-    expect(chipPiles(0, 5)).toEqual({ cash: 0, tournament: 5 });
+    const piles = (cashGames, tournamentGames, games = cashGames + tournamentGames) => (
+      chipPiles(gameKinds({ games, cashGames, tournamentGames })));
+    expect(piles(40, 20)).toEqual({ cash: 12, tournament: 6 });
+    expect(piles(3, 1)).toEqual({ cash: 3, tournament: 1 });
+    expect(piles(200, 1)).toEqual({ cash: 12, tournament: 1 });
+    expect(piles(0, 5)).toEqual({ tournament: 5 });
+    expect(piles(6, 3, 12)).toEqual({ cash: 6, tournament: 3, online: 3 });
+  });
+  it('has chips to drop in a year of old online rooms only', () => {
+    const ms = Date.UTC(2026, 4, 3);
+    const r = buildYearReview({
+      uid: 'me', year: 2026, records: [{ type: 'online', createdAt: ms, completedAt: ms, profit: 5, settlement: [] }],
+    });
+    expect(gameKinds(r)).toEqual([{ key: 'online', games: 1 }]);
+    expect(SCENES.games.prepare(r).drops).toHaveLength(1);
   });
   it('drops every chip once, each pile from the bottom up, before the page is read', () => {
     const drops = chipDrops({ cash: 12, tournament: 6 });

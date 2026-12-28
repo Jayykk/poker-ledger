@@ -71,9 +71,8 @@
                 </div>
               </div>
             </div>
-            <div class="yr-row yr-piles" style="top: 81%" data-in="2700">
-              <div v-if="review.cashGames"><b class="yr-num">{{ review.cashGames }}</b><span>{{ $t('yearReview.cash') }}</span></div>
-              <div v-if="review.tournamentGames"><b class="yr-num">{{ review.tournamentGames }}</b><span>{{ $t('yearReview.tournament') }}</span></div>
+            <div class="yr-row yr-piles" :style="{ '--gap': pileGap(kinds) }" style="top: 81%" data-in="2700">
+              <div v-for="kind in kinds" :key="kind.key"><b class="yr-num">{{ kind.games }}</b><span>{{ $t(`yearReview.${kind.key}`) }}</span></div>
             </div>
             <div class="yr-row yr-small" style="top: 90.5%" data-in="3200"><span v-for="fact in gameFacts" :key="fact" class="yr-fact">{{ fact }}</span></div>
           </template>
@@ -251,6 +250,7 @@ import {
   FIRST_REVIEW_YEAR, buildYearReview, latestReviewYear, reviewOpensAt,
 } from '../utils/yearReview.js';
 import { yearReviewRows, yearReviewText } from '../utils/yearReviewCard.js';
+import { gameKinds, pileGap } from '../utils/yearReviewScenes.js';
 import { mountYearReview } from '../utils/yearReviewStage.js';
 
 const SPADE = 'M12 1.5C9.5 5.6 3 9 3 14a4.6 4.6 0 0 0 7.9 3.2C10.7 19.4 9.8 21.2 8.2 22.5h7.6c-1.6-1.3-2.5-3.1-2.7-5.3A4.6 4.6 0 0 0 21 14c0-5-6.5-8.4-9-12.5z';
@@ -325,6 +325,7 @@ const monthName = (m) => new Date(Date.UTC(2026, m - 1, 1)).toLocaleDateString(l
 const nightDate = computed(() => new Date(`${review.value.bestNight.date}T00:00:00Z`)
   .toLocaleDateString(locale.value, { month: 'long', day: 'numeric', timeZone: 'UTC' }));
 const rows = computed(() => yearReviewRows(review.value));
+const kinds = computed(() => gameKinds(review.value));
 const gameFacts = computed(() => [
   t('yearReview.nightsN', { n: review.value.nights }),
   review.value.hosted && t('yearReview.hostedN', { n: review.value.hosted }),
@@ -499,8 +500,8 @@ const share = async () => {
 /* ── 場數 ── */
 .yr-total { font-size: calc(var(--u) * 148); line-height: 1.15; }
 .yr-unit { margin-left: 0.4em; font-size: 0.165em; }
-.yr-piles { display: flex; justify-content: center; gap: calc(var(--u) * 46); }
-.yr-piles div { width: calc(var(--u) * 110); }
+.yr-piles { display: flex; justify-content: center; }
+.yr-piles div { width: calc(var(--u) * var(--gap)); }
 .yr-piles b { display: block; font-size: calc(var(--u) * 25); line-height: 1.3; }
 .yr-piles span { font-size: calc(var(--u) * 13.5); letter-spacing: 0.05em; color: #b5ac97; }
 

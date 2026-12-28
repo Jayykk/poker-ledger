@@ -258,6 +258,7 @@
     "openLine": "Your year at the table",
     "cash": "Cash games",
     "tournament": "Tournaments",
+    "online": "Online",
     "headline": {
       "champion": "{n} win | {n} wins",
       "runnerUp": "{n} runner-up finish | {n} runner-up finishes",

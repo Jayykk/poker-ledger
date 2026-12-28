@@ -79,6 +79,7 @@ function rays({ cx }, { x, y }, r, turn, a) {
 const CHIP_COLORS = {
   cash: ['#0c3d2c', '#17694c', '#2c9a72'],
   tournament: ['#4a0f1b', '#8a1f33', '#bb3d50'],
+  online: ['#14264d', '#26498c', '#4672c4'],
 };
 
 function chip(cx, x, y, rx, th, [dark, mid, hi], rot) {
@@ -272,15 +273,30 @@ function nightSky({ cx, W, H, U, still }, t) {
   cx.globalAlpha = ga;
 }
 
-// ── 場數: two piles of chips ──
+// ── 場數: a pile of chips for each kind of game ──
 
 const PILE_MAX = 12;
 
-/** Chips per pile: the bigger one up to 12, the other in proportion. */
-export function chipPiles(cash, tournament) {
-  const most = Math.max(cash, tournament);
-  const chips = (n) => (n > 0 ? Math.max(1, Math.round((n / most) * Math.min(PILE_MAX, most))) : 0);
-  return { cash: chips(cash), tournament: chips(tournament) };
+/**
+ * The year's games by kind, only the kinds played. Old online rooms count in
+ * the total but in neither bucket, so they are what is left.
+ */
+export function gameKinds({ games, cashGames, tournamentGames }) {
+  return [
+    { key: 'cash', games: cashGames },
+    { key: 'tournament', games: tournamentGames },
+    { key: 'online', games: games - cashGames - tournamentGames },
+  ].filter((kind) => kind.games > 0);
+}
+
+/** Units between the middles of two piles. */
+export const pileGap = (kinds) => (kinds.length > 2 ? 118 : 156);
+
+/** Chips per pile: the biggest up to 12, the others in proportion. */
+export function chipPiles(kinds) {
+  const most = Math.max(...kinds.map((kind) => kind.games));
+  return Object.fromEntries(kinds.map(({ key, games }) => (
+    [key, Math.max(1, Math.round((games / most) * Math.min(PILE_MAX, most)))])));
 }
 
 const CHIP_FIRST = 350;
@@ -351,7 +367,10 @@ export const SCENES = {
     anim: () => 3300,
     hold: 3200,
     light: [0.5, 0.62, 26, 98, 74],
-    prepare: (r) => ({ drops: chipDrops(chipPiles(r.cashGames, r.tournamentGames)) }),
+    prepare(r) {
+      const kinds = gameKinds(r);
+      return { kinds, drops: chipDrops(chipPiles(kinds)) };
+    },
     dom(t, { r, el, own }) {
       const { drops } = own;
       const landed = drops.reduce((sum, d) => sum + at(t, d.start + CHIP_FALL, 90, line), 0) / drops.length;
@@ -362,17 +381,16 @@ export const SCENES = {
       const beat = Math.max(0, 1 - Math.abs(t - last) / 180);
       put(el('total'), at(t, 250, 300), `scale(${1 + beat * 0.05})`);
     },
-    draw(t, { r, cx, W, H, U, own }) {
+    draw(t, { cx, W, H, U, own }) {
       const base = H * 0.775;
       const th = 15 * U;
       const rx = 52 * U;
-      const both = r.cashGames > 0 && r.tournamentGames > 0;
-      const x = { cash: W / 2 - (both ? 78 * U : 0), tournament: W / 2 + (both ? 78 * U : 0) };
-      for (const pile of ['cash', 'tournament']) {
-        if (!r[`${pile}Games`]) continue;
+      const x = {};
+      own.kinds.forEach(({ key }, i) => {
+        x[key] = W / 2 + (i - (own.kinds.length - 1) / 2) * pileGap(own.kinds) * U;
         cx.save();
         cx.globalAlpha *= 0.55 * at(t, 200, 500);
-        cx.translate(x[pile] + 9 * U, base + th + 5 * U);
+        cx.translate(x[key] + 9 * U, base + th + 5 * U);
         cx.scale(1, 0.32);
         const shade = cx.createRadialGradient(0, 0, rx * 0.5, 0, 0, rx * 1.5);
         shade.addColorStop(0, '#000');
@@ -380,7 +398,7 @@ export const SCENES = {
         cx.fillStyle = shade;
         cx.fillRect(-rx * 2, -rx * 2, rx * 4, rx * 4);
         cx.restore();
-      }
+      });
       own.drops.forEach(({ pile, k, start }, i) => {
         const d = t - start;
         if (d < 0) return;
