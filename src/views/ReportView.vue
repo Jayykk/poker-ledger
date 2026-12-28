@@ -133,10 +133,18 @@
       <!-- Bounty games: knockouts, bounty won, mystery envelopes -->
       <BountyCareerCard v-if="gameTypeFilter !== 'cash'" class="mb-6" :uid="userStore.user?.uid || authUid" :records="userStore.history" />
 
-      <!-- Export buttons -->
-      <div class="flex gap-3 mb-6">
-        <BaseButton @click="handleExportCSV" variant="ghost" fullWidth>
-          <i class="fas fa-file-csv mr-2"></i>{{ $t('report.exportCSV') }}
+      <!-- Export: what the type filter above shows, of one year or all -->
+      <div v-if="userStore.history.length" class="flex gap-3 mb-6">
+        <select
+          v-model="exportYear"
+          :aria-label="$t('report.exportYear')"
+          class="px-3 rounded-lg text-sm bg-slate-700 text-white border border-slate-600"
+        >
+          <option value="all">{{ $t('report.allYears') }}</option>
+          <option v-for="y in exportYears" :key="y" :value="y">{{ y }}</option>
+        </select>
+        <BaseButton @click="handleExportCSV" variant="ghost" fullWidth :disabled="!exportRecords.length">
+          <i class="fas fa-file-csv mr-2"></i>{{ $t('report.exportCSVN', { n: exportRecords.length }) }}
         </BaseButton>
       </div>
     </div>
@@ -165,14 +173,16 @@ import BountyCareerCard from '../components/chart/BountyCareerCard.vue';
 import { useAuthStore } from '../store/modules/auth.js';
 import WinRateChart from '../components/chart/WinRateChart.vue';
 import { formatNumber, formatDate } from '../utils/formatters.js';
-import { exportHistoryToCSV } from '../utils/exportReport.js';
+import { useLiff } from '../composables/useLiff.js';
+import { deliverCSV, filterHistory, generateCSV, historyYears } from '../utils/exportReport.js';
 import { CHART_COLORS } from '../utils/constants.js';
 
 const { t } = useI18n();
 const route = useRoute();
 const userStore = useUserStore();
 const authUid = computed(() => useAuthStore().user?.uid || '');
-const { success } = useNotification();
+const { success, error: showError } = useNotification();
+const { isInLineClient, openInBrowser } = useLiff();
 const { createLineChart, destroyChart } = useChart();
 
 const activeTab = ref('recent');
@@ -214,10 +224,33 @@ const handleRecordClick = (record) => {
   showSettlementModal.value = true;
 };
 
-const handleExportCSV = () => {
-  const filename = `poker-history-${new Date().toISOString().split('T')[0]}.csv`;
-  exportHistoryToCSV(userStore.history, filename);
-  success('Exported successfully!');
+const exportYear = ref('all');
+const exportYears = computed(() => historyYears(userStore.history));
+const exportRecords = computed(() => filterHistory(userStore.history, {
+  type: gameTypeFilter.value, year: exportYear.value,
+}));
+
+const handleExportCSV = async () => {
+  const parts = ['poker-history'];
+  if (gameTypeFilter.value !== 'all') parts.push(gameTypeFilter.value);
+  parts.push(exportYear.value === 'all' ? new Date().toLocaleDateString('sv') : exportYear.value);
+  const uid = authUid.value || userStore.user?.uid || '';
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  try {
+    const result = await deliverCSV(generateCSV(exportRecords.value, uid), `${parts.join('-')}.csv`, {
+      preferShare: isInLineClient.value || isIOS,
+      canDownload: !isInLineClient.value,
+    });
+    if (result === 'downloaded') success(t('report.exported'));
+    else if (result === 'unsupported') {
+      // LINE's browser can't save files: carry on in the phone's own browser
+      if (!openInBrowser('report')) showError(t('report.exportOpenBrowser'));
+    }
+  } catch (err) {
+    console.error('CSV export failed:', err);
+    showError(t('report.exportFailed'));
+  }
 };
 
 const recentChartData = computed(() => {
