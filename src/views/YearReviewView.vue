@@ -29,12 +29,12 @@
       </div>
     </header>
 
-    <!-- Not open yet · loading · no games -->
+    <!-- Not open yet · closed · loading · no games -->
     <div v-if="!slides.length" class="yr-alone">
       <LoadingSpinner v-if="isOpen && !userStore.historyLoaded" />
       <template v-else>
         <div class="yr-alone-card yr-back"><svg><use href="#yr-spade" /></svg></div>
-        <h2>{{ $t(isOpen ? 'yearReview.empty' : 'yearReview.notOpen', { year }) }}</h2>
+        <h2>{{ $t(isOpen ? 'yearReview.empty' : isClosed ? 'yearReview.closed' : 'yearReview.notOpen', { year }) }}</h2>
         <p v-if="!isOpen">{{ $t('yearReview.notOpenHint') }}</p>
       </template>
     </div>
@@ -208,7 +208,10 @@
                 <i :class="inLine ? 'fab fa-line' : 'fas fa-share-square'"></i>{{ $t('yearReview.share') }}
               </button>
             </div>
-            <p data-el="note" class="yr-small">{{ $t(isPreview ? 'yearReview.previewHint' : 'yearReview.shareHint') }}</p>
+            <p data-el="note" class="yr-small">
+              {{ $t(isPreview ? 'yearReview.previewHint' : 'yearReview.shareHint') }}
+              <template v-if="!isPreview && !isFinal"><br>{{ $t('yearReview.countingHint') }}</template>
+            </p>
           </div>
         </div>
       </section>
@@ -224,8 +227,9 @@
 // come from utils/yearReview.js; the clock and the gestures are
 // utils/yearReviewStage.js, what moves is utils/yearReviewScenes.js. Amounts
 // are for the owner only (and not even then when the lobby's 👁 hides them);
-// what is shared never has any. Opens on 1 January; ?preview=1 shows the year
-// so far. 簡化特效 shows finished pages that don't turn by themselves; like the
+// what is shared never has any. Open from 15 December to 15 January, counting
+// games up to 31 December; ?preview=1 shows the year so far before that.
+// 簡化特效 shows finished pages that don't turn by themselves; like the
 // avatar frames, it is the only switch (not the system's reduced motion).
 import {
   computed, onBeforeUnmount, onMounted, ref, watch,
@@ -247,7 +251,7 @@ import {
   displayNameSet, getTitleFamily, titleName, titleRarity,
 } from '../utils/titles.js';
 import {
-  FIRST_REVIEW_YEAR, buildYearReview, latestReviewYear, reviewOpensAt,
+  FIRST_REVIEW_YEAR, buildYearReview, defaultReviewYear, isReviewFinal, isReviewOpen, reviewClosesAt, reviewOpensAt,
 } from '../utils/yearReview.js';
 import { yearReviewRows, yearReviewText } from '../utils/yearReviewCard.js';
 import { gameKinds, pileGap } from '../utils/yearReviewScenes.js';
@@ -282,10 +286,12 @@ const now = Date.now();
 const uid = computed(() => authStore.user?.uid || '');
 const year = computed(() => {
   const asked = Number(route.params.year);
-  return Number.isInteger(asked) && asked >= FIRST_REVIEW_YEAR ? asked : latestReviewYear(now) || FIRST_REVIEW_YEAR;
+  return Number.isInteger(asked) && asked >= FIRST_REVIEW_YEAR ? asked : defaultReviewYear(now);
 });
 const isPreview = computed(() => now < reviewOpensAt(year.value) && route.query.preview === '1');
-const isOpen = computed(() => isPreview.value || now >= reviewOpensAt(year.value));
+const isOpen = computed(() => isPreview.value || isReviewOpen(year.value, now));
+const isClosed = computed(() => now >= reviewClosesAt(year.value));
+const isFinal = computed(() => isReviewFinal(year.value, now));
 
 watch(uid, (id, _old, onCleanup) => onCleanup(watchMyTitles(id)), { immediate: true });
 

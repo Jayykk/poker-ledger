@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildYearReview, isReviewSeason, isTrialTournament, latestReviewYear, nightKeyOf, reviewOpensAt,
+  buildYearReview, defaultReviewYear, isReviewFinal, isReviewOpen, isTrialTournament, nightKeyOf, openReviewYear,
 } from '../src/utils/yearReview.js';
 import { buildYearReviewBubble, yearReviewRows, yearReviewText } from '../src/utils/yearReviewCard.js';
 
@@ -19,15 +19,26 @@ const tour = (ms, placement, own = {}, others = ['a', 'b']) => ({
 const build = (records, more = {}) => buildYearReview({ uid: 'me', records, year: 2026, now: at(2027, 1, 2), ...more });
 
 describe('when a review opens', () => {
-  it('opens at midnight on 1 January in Taipei', () => {
-    expect(reviewOpensAt(2026)).toBe(at(2027, 1, 1, 0));
-    expect(latestReviewYear(at(2027, 1, 1, 0) - 1)).toBeNull();
-    expect(latestReviewYear(at(2027, 1, 1, 0))).toBe(2026);
-    expect(latestReviewYear(at(2028, 5, 1))).toBe(2027);
+  it('is open from 15 December to the end of 15 January in Taipei', () => {
+    expect(openReviewYear(at(2026, 12, 15, 0) - 1)).toBeNull();
+    expect(openReviewYear(at(2026, 12, 15, 0))).toBe(2026);
+    expect(openReviewYear(at(2027, 1, 1, 0))).toBe(2026);
+    expect(openReviewYear(at(2027, 1, 16, 0) - 1)).toBe(2026);
+    expect(openReviewYear(at(2027, 1, 16, 0))).toBeNull();
+    expect(openReviewYear(at(2027, 12, 20))).toBe(2027);
+    expect(isReviewOpen(2026, at(2027, 12, 20))).toBe(false);
   });
-  it('is featured in January only', () => {
-    expect(isReviewSeason(at(2027, 1, 31))).toBe(true);
-    expect(isReviewSeason(at(2027, 2, 1))).toBe(false);
+  it('has none before the first year', () => {
+    expect(openReviewYear(at(2026, 1, 5))).toBeNull();
+    expect(defaultReviewYear(at(2026, 1, 5))).toBe(2026);
+  });
+  it('falls back to the next one to open', () => {
+    expect(defaultReviewYear(at(2027, 1, 10))).toBe(2026);
+    expect(defaultReviewYear(at(2027, 3, 1))).toBe(2027);
+  });
+  it('is final once the calendar year is over', () => {
+    expect(isReviewFinal(2026, at(2027, 1, 1, 0) - 1)).toBe(false);
+    expect(isReviewFinal(2026, at(2027, 1, 1, 0))).toBe(true);
   });
 });
 
