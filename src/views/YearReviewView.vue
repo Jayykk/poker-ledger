@@ -53,14 +53,14 @@
             <template v-else-if="s === 'night'">
               <p>{{ $t('yearReview.nightLead') }}</p>
               <div class="yr-big yr-mid">{{ nightDate }}</div>
-              <div v-if="showMoney" class="yr-money">+${{ money(review.bestNight.cash) }}</div>
+              <div v-if="showMoney" class="yr-money">+${{ formatNumber(review.bestNight.cash) }}</div>
               <p class="yr-note">
                 {{ review.bestNight.names.slice(0, 3).join('、') }}
                 <template v-if="review.bestNight.champion"><br>🏆 {{ $t('yearReview.nightChampion') }}</template>
               </p>
               <div class="yr-chips">
                 <span v-if="review.winStreak >= 3">🔥 {{ $t('yearReview.streakN', { n: review.winStreak }) }}</span>
-                <span v-if="showMoney && review.net">📈 {{ $t('yearReview.netN', { amount: money(review.net) }) }}</span>
+                <span v-if="showMoney && review.net">📈 {{ $t('yearReview.netN', { amount: formatNumber(review.net) }) }}</span>
               </div>
             </template>
 
@@ -206,7 +206,6 @@ const slides = computed(() => {
 const showMoney = (() => {
   try { return localStorage.getItem(STORAGE_KEYS.HIDE_CAREER_PROFIT) !== '1'; } catch { return true; }
 })();
-const money = (n) => formatNumber(Math.round(n));
 const monthName = (m) => new Date(Date.UTC(2026, m - 1, 1)).toLocaleDateString(locale.value, { month: 'short', timeZone: 'UTC' });
 const nightDate = computed(() => new Date(`${review.value.bestNight.date}T00:00:00Z`)
   .toLocaleDateString(locale.value, { month: 'long', day: 'numeric', timeZone: 'UTC' }));

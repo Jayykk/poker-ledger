@@ -63,6 +63,12 @@ describe('buildYearReview', () => {
     expect(build([cash(at(2026, 3, 6), 3000)]).net).toBe(300);
   });
 
+  it('keeps the decimals games settled with, and whole units without', () => {
+    const cents = cash(at(2026, 3, 6), 15, ['a'], { profitCash: 1.5, cashDecimals: 1 });
+    expect(build([cents])).toMatchObject({ net: 1.5, bestNight: { cash: 1.5 } });
+    expect(build([cash(at(2026, 3, 6), 15)]).net).toBe(2);
+  });
+
   it('sums up tournaments, also with unknown lower places', () => {
     const r = build([
       tour(at(2026, 5, 1), 1, { prize: 3000, bounty: 200, knockouts: 2, profit: 2600 }),
