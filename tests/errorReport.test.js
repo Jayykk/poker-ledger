@@ -48,6 +48,26 @@ describe('errorReport: handled errors', () => {
     expect(isIgnoredError('FirebaseError: Missing or insufficient permissions.')).toBe(false);
   });
 
+  it('skips a dropped connection and an existing passkey, not server or loading failures', () => {
+    expect(isIgnoredError('TypeError: Load failed')).toBe(true);
+    expect(isIgnoredError('TypeError: Failed to fetch')).toBe(true);
+    expect(isIgnoredError('FirebaseError: Firebase: Error (auth/network-request-failed).')).toBe(true);
+    expect(isIgnoredError('FirebaseError: internal [0] (functions/internal)')).toBe(true);
+    expect(isIgnoredError('InvalidStateError: The authenticator was previously registered (ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED)')).toBe(true);
+    expect(isIgnoredError('FirebaseError: fetch failed [500] (functions/internal)')).toBe(false);
+    expect(isIgnoredError('TypeError: Failed to fetch dynamically imported module: https://x/a.js')).toBe(false);
+  });
+
+  it('a report sent again carries the same reportId', async () => {
+    deliver.mockImplementationOnce(() => Promise.reject(new Error('answer lost')));
+    reportError(new Error('sent twice'), 'caught:v');
+    await new Promise((r) => setTimeout(r, 0));
+    await flushQueuedErrors();
+    expect(deliver).toHaveBeenCalledTimes(2);
+    expect(deliver.mock.calls[0][0].reportId).toBeTruthy();
+    expect(deliver.mock.calls[1][0].reportId).toBe(deliver.mock.calls[0][0].reportId);
+  });
+
   it('sends right away when online and signed in', () => {
     reportError(new Error('boom online'), 'caught:x');
     expect(deliver).toHaveBeenCalledTimes(1);

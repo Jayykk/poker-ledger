@@ -64,7 +64,7 @@ jobs:
         run: npm ci
 
       - name: Install Firebase CLI
-        run: npm install -g firebase-tools
+        run: npm install -g firebase-tools@15
 
       - name: Run Firestore rules tests
         run: npm run test:rules
@@ -102,7 +102,7 @@ jobs:
 
       # 【關鍵修改 3】安裝 Firebase 工具並部署
       - name: Install Firebase CLI
-        run: npm install -g firebase-tools
+        run: npm install -g firebase-tools@15
 
       # 將 GitHub Secrets 寫入 functions/.env，部署時隨 Functions 上傳。
       # LINE_CHANNEL_ID / LINE_CHANNEL_SECRET 供主畫面 App 的 LINE 登入交接

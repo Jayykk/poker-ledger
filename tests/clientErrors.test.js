@@ -80,6 +80,18 @@ describe('client error reports → GitHub issues', () => {
     expect(gh.calls[2].body).toEqual({ state: 'open' });
   });
 
+  it('a report sent twice counts once; one that never got its issue still gets it', async () => {
+    const db = fakeDb();
+    const gh = fakeGithub();
+    const deps = { db, uid: 'u', env, fetchImpl: gh.fetchImpl };
+    await reportClientError({ ...err(), reportId: 'a' }, { ...deps, env: {}, now: 0 }); // counted, not filed
+    const r = await reportClientError({ ...err(), reportId: 'a' }, { ...deps, now: 120000 });
+    expect(r).toMatchObject({ ok: true, count: 1, issue: 7 });
+    await reportClientError({ ...err(), reportId: 'b' }, deps); // 2 → comment + reopen
+    await reportClientError({ ...err(), reportId: 'b' }, deps); // again → nothing
+    expect(gh.calls).toHaveLength(3);
+  });
+
   it('a new build (different chunk hash / line numbers) is still the same error', () => {
     const a = sanitizeReport(err());
     const b = sanitizeReport({ ...err(), stack: err().stack.replace('BR_H7_9u', 'Zz99Yy88').replace(':11:15887', ':12:4') });
