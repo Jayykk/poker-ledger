@@ -241,7 +241,12 @@
       "year": "年",
       "all": "全部"
     },
-    "exportCSV": "导出 CSV",
+    "exportCSVN": "导出 CSV（{n} 场）",
+    "exportYear": "导出年份",
+    "allYears": "全部年份",
+    "exported": "已导出",
+    "exportFailed": "导出失败，请再试一次",
+    "exportOpenBrowser": "LINE 里不能保存文件，请用手机浏览器打开再导出",
     "exportPDF": "导出 PDF",
     "dateRange": "日期范围",
     "recentRecords": "近期战绩",

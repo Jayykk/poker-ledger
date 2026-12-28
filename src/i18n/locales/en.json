@@ -241,7 +241,12 @@
       "year": "Year",
       "all": "All"
     },
-    "exportCSV": "Export CSV",
+    "exportCSVN": "Export CSV ({n} games)",
+    "exportYear": "Export year",
+    "allYears": "All years",
+    "exported": "Exported",
+    "exportFailed": "Export failed, please try again",
+    "exportOpenBrowser": "LINE can't save files. Open the app in your phone's browser to export",
     "exportPDF": "Export PDF",
     "dateRange": "Date Range",
     "recentRecords": "Recent Records",

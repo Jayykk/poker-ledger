@@ -1064,6 +1064,22 @@ const closeLiff = () => {
 };
 
 /**
+ * Open a page of the app in the phone's own browser, from inside LINE.
+ * @param {string} path Path without the leading slash.
+ * @returns {boolean} false when not in LINE or LINE refused
+ */
+const openInBrowser = (path) => {
+  if (!isInitialized.value || !liff.isInClient()) return false;
+  try {
+    liff.openWindow({ url: `${window.location.origin}${window.location.pathname}#/${path}`, external: true });
+    return true;
+  } catch (err) {
+    console.error('[LIFF] openWindow failed:', err);
+    return false;
+  }
+};
+
+/**
  * Toggle LINE push notification on/off
  */
 const toggleLineNotify = () => {
@@ -1098,6 +1114,7 @@ export function useLiff() {
     shareSessionTableCard,
     shareSessionSummary,
     closeLiff,
+    openInBrowser,
     toggleLineNotify,
   };
 }

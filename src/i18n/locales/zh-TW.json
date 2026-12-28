@@ -241,7 +241,12 @@
       "year": "年",
       "all": "全部"
     },
-    "exportCSV": "匯出 CSV",
+    "exportCSVN": "匯出 CSV（{n} 場）",
+    "exportYear": "匯出年份",
+    "allYears": "全部年份",
+    "exported": "已匯出",
+    "exportFailed": "匯出失敗，請再試一次",
+    "exportOpenBrowser": "LINE 裡不能存檔案，請用手機瀏覽器打開再匯出",
     "exportPDF": "匯出 PDF",
     "dateRange": "日期範圍",
     "recentRecords": "近期戰績",

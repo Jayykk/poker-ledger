@@ -3,14 +3,14 @@
  * Covers the pure exports of src/utils/exportReport.js:
  *   - generateTextReport (settlement text, sorting, transfer suggestions,
  *     gap warning, exchange rates, options)
- *   - generateCSV (history export)
- *
- * downloadCSV / exportHistoryToCSV are DOM side-effect helpers
- * (Blob + URL.createObjectURL + anchor click) and are intentionally
- * not unit tested here.
+ *   - generateCSV / filterHistory / historyYears (history export)
+ *   - deliverCSV's share path (the plain download is a DOM side effect, not
+ *     tested here)
  */
-import { describe, it, expect } from 'vitest';
-import { generateTextReport, generateCSV } from '../src/utils/exportReport.js';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import {
+  deliverCSV, filterHistory, generateCSV, generateTextReport, historyYears,
+} from '../src/utils/exportReport.js';
 
 const makeGame = (players, name = 'Friday Night') => ({ name, players });
 
@@ -189,56 +189,101 @@ describe('generateTextReport', () => {
 
 // ── generateCSV ───────────────────────────────────────
 
+const rowsOf = (csv) => csv.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+
 describe('generateCSV', () => {
+  const ts = new Date(2024, 0, 15, 13, 5, 9).getTime();
+
   it('returns empty string for null or empty history', () => {
     expect(generateCSV(null)).toBe('');
     expect(generateCSV(undefined)).toBe('');
     expect(generateCSV([])).toBe('');
   });
 
-  it('starts with the Chinese header row', () => {
-    const csv = generateCSV([{ date: Date.now(), gameName: 'G', profit: 100, rate: 10 }]);
-    expect(csv.startsWith('日期,牌局名稱,損益(籌碼),匯率,損益\n')).toBe(true);
+  it('starts with the UTF-8 mark Excel needs, then the header row', () => {
+    const csv = generateCSV([{ date: ts, gameName: 'G', profit: 100, rate: 10 }]);
+    expect(csv.charCodeAt(0)).toBe(0xFEFF);
+    expect([...new TextEncoder().encode(csv).slice(0, 3)]).toEqual([0xEF, 0xBB, 0xBF]);
+    expect(rowsOf(csv)[0]).toBe('日期,類型,牌局名稱,人數,買入,名次,獎金,賞金,損益(籌碼),匯率,損益');
+    expect(csv.endsWith('\r\n')).toBe(true);
   });
 
-  it('writes one row per record with chips, rate and converted cash', () => {
-    const ts = new Date(2024, 0, 15, 13, 5, 9).getTime();
-    const csv = generateCSV([
-      { date: ts, gameName: 'Game A', profit: 5000, rate: 10 },
-      { date: ts, gameName: 'Game B', profit: -2500, rate: 10 },
-    ]);
-    const lines = csv.trimEnd().split('\n');
-    expect(lines).toHaveLength(3); // header + 2 rows
-    expect(lines[1]).toContain(',Game A,5000,10,500');
-    expect(lines[2]).toContain(',Game B,-2500,10,-250');
-    // Date column is rendered with formatDate (zh-TW)
-    expect(lines[1]).toMatch(/^2024\/01\/15/);
+  it('writes a cash game with the own buy-in and no tournament columns', () => {
+    const [, row] = rowsOf(generateCSV([{
+      createdAt: ts, type: 'live', gameName: 'Game A', profit: 5000, rate: 10,
+      settlement: [{ odId: 'me', buyIn: 2000, prize: 0 }, { odId: 'x', buyIn: 9000 }],
+    }], 'me'));
+    expect(row).toBe('2024/01/15 13:05,限時賽,Game A,2,2000,,,,5000,10,500');
   });
 
-  it('strips commas from game names to keep the CSV well-formed', () => {
-    const csv = generateCSV([
-      { date: Date.now(), gameName: 'Home, Game, Night', profit: 0, rate: 1 },
-    ]);
-    expect(csv).toContain(',Home Game Night,');
-    const row = csv.trimEnd().split('\n')[1];
-    expect(row.split(',')).toHaveLength(5);
+  it('writes a tournament with place, prize and bounty', () => {
+    const [, row] = rowsOf(generateCSV([{
+      createdAt: ts, type: 'tournament', gameName: 'T', profit: 900, rate: 1, placement: 2,
+      settlement: [{ odId: 'me', buyIn: 600, prize: 1200, bounty: 300, placement: 2 }],
+    }], 'me'));
+    expect(row).toBe('2024/01/15 13:05,錦標賽,T,1,600,2,1200,300,900,1,900');
   });
 
-  it('applies defaults: 未命名 name, 0 profit, rate 1', () => {
-    const csv = generateCSV([{ date: Date.now() }]);
-    const row = csv.trimEnd().split('\n')[1];
-    expect(row).toContain(',未命名,0,1,0');
+  it('leaves unknown columns empty for old records', () => {
+    const [, row] = rowsOf(generateCSV([{ date: ts }], 'me'));
+    expect(row).toBe('2024/01/15 13:05,,未命名,,,,,,0,1,0');
+    const [, noPlace] = rowsOf(generateCSV([{ date: ts, type: 'tournament', placement: null, settlement: [{ odId: 'me', buyIn: 600, placement: null }] }], 'me'));
+    expect(noPlace.split(',')[5]).toBe('');
+  });
+
+  it('writes midnight as 00, not 24', () => {
+    const [, row] = rowsOf(generateCSV([{ date: new Date(2024, 0, 15, 0, 5).getTime() }]));
+    expect(row.startsWith('2024/01/15 00:05,')).toBe(true);
+  });
+
+  it('quotes commas and quotes, and defuses formulas in names', () => {
+    const names = ['A, "B"', '=1+1', '@x'].map((gameName) => rowsOf(generateCSV([{ date: ts, gameName }]))[1]);
+    expect(names[0]).toContain(',"A, ""B""",');
+    expect(names[1]).toContain(",'=1+1,");
+    expect(names[2]).toContain(",'@x,");
   });
 
   it('shows fractional cash with one decimal place', () => {
-    const csv = generateCSV([
-      { date: Date.now(), gameName: 'G', profit: 255, rate: 10 },
-    ]);
-    expect(csv).toContain(',G,255,10,25.5');
+    expect(rowsOf(generateCSV([{ date: ts, profit: 255, rate: 10 }]))[1]).toMatch(/,255,10,25\.5$/);
+  });
+});
+
+describe('export filters', () => {
+  const at = (y) => new Date(y, 5, 1).getTime();
+  const history = [
+    { gameId: 'a', createdAt: at(2026), type: 'live' },
+    { gameId: 'b', createdAt: at(2026), type: 'tournament' },
+    { gameId: 'c', createdAt: at(2025), type: 'tournament' },
+  ];
+  const ids = (filter) => filterHistory(history, filter).map((r) => r.gameId);
+
+  it('lists the years with games, newest first', () => {
+    expect(historyYears(history)).toEqual([2026, 2025]);
+    expect(historyYears(null)).toEqual([]);
   });
 
-  it('ends with a trailing newline', () => {
-    const csv = generateCSV([{ date: Date.now(), gameName: 'G', profit: 1, rate: 1 }]);
-    expect(csv.endsWith('\n')).toBe(true);
+  it('filters by type and year', () => {
+    expect(ids()).toEqual(['a', 'b', 'c']);
+    expect(ids({ type: 'tournament' })).toEqual(['b', 'c']);
+    expect(ids({ type: 'tournament', year: 2026 })).toEqual(['b']);
+    expect(ids({ year: '2025' })).toEqual(['c']);
+  });
+});
+
+describe('deliverCSV', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const share = (impl, can = true) => vi.stubGlobal('navigator', { canShare: () => can, share: vi.fn(impl) });
+
+  it('shares a file where downloads do not work', async () => {
+    share(async () => {});
+    expect(await deliverCSV('x', 'a.csv', { preferShare: true, canDownload: false })).toBe('shared');
+    expect(navigator.share.mock.calls[0][0].files[0].name).toBe('a.csv');
+  });
+
+  it('tells a closed share sheet from a browser that can do neither', async () => {
+    share(async () => { throw Object.assign(new Error(), { name: 'AbortError' }); });
+    expect(await deliverCSV('x', 'a.csv', { preferShare: true, canDownload: false })).toBe('cancelled');
+    share(async () => {}, false);
+    expect(await deliverCSV('x', 'a.csv', { preferShare: true, canDownload: false })).toBe('unsupported');
   });
 });

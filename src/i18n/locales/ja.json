@@ -241,7 +241,12 @@
       "year": "年",
       "all": "全て"
     },
-    "exportCSV": "CSVエクスポート",
+    "exportCSVN": "CSVエクスポート（{n}件）",
+    "exportYear": "エクスポートする年",
+    "allYears": "すべての年",
+    "exported": "エクスポートしました",
+    "exportFailed": "エクスポートに失敗しました。もう一度お試しください",
+    "exportOpenBrowser": "LINE内ではファイルを保存できません。スマホのブラウザで開いてください",
     "exportPDF": "PDFエクスポート",
     "dateRange": "日付範囲",
     "recentRecords": "最近の戦績",
