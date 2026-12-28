@@ -37,7 +37,7 @@
       </div>
     </BaseCard>
 
-    <!-- January: last year's 年度回顧 -->
+    <!-- 年度回顧, while it is open (15 Dec – 15 Jan) -->
     <button v-if="reviewYear" type="button" class="lobby-review" @click="$router.push(`/year-review/${reviewYear}`)">
       <span class="text-2xl">✨</span>
       <span class="flex-1 text-left"><b>{{ $t('yearReview.title', { year: reviewYear }) }}</b><small>{{ $t('yearReview.lobbyHint') }}</small></span>
@@ -526,7 +526,7 @@ import { useTournamentClock } from '../composables/useTournamentClock.js';
 import { useTableTemplates } from '../composables/useTableTemplates.js';
 import { useSessions, sortSessions, MY_SESSIONS_LIMIT } from '../composables/useSessions.js';
 import { isInvited } from '../utils/sessionFlow.js';
-import { isReviewSeason, latestReviewYear, yearRecords } from '../utils/yearReview.js';
+import { openReviewYear, yearRecords } from '../utils/yearReview.js';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -543,7 +543,7 @@ const stats = computed(() => userStore.stats);
 
 // Only with games that year: nobody is sent to an empty page
 const reviewYear = computed(() => {
-  const year = isReviewSeason() ? latestReviewYear() : null;
+  const year = openReviewYear();
   return year && yearRecords(user.value?.uid, userStore.history, year).length ? year : null;
 });
 

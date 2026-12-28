@@ -27,17 +27,24 @@ const NOT_FEATURED = new Set([
   'netLoss', 'bigLoss', 'hunted', 'rebuyer', 'bubble', 'firstOut', 'tragicHero', 'coldStreak',
 ]);
 
-/** When a year's review opens: 1 January of the next year, Asia/Taipei. */
-export const reviewOpensAt = (year) => Date.UTC(Number(year) + 1, 0, 1) - TAIPEI_OFFSET_MS;
+// A year's review is open from 15 December to the end of 15 January, Asia/Taipei.
+// It counts the calendar year, so games up to 31 December still come in.
+export const reviewOpensAt = (year) => Date.UTC(Number(year), 11, 15) - TAIPEI_OFFSET_MS;
+export const reviewClosesAt = (year) => Date.UTC(Number(year) + 1, 0, 16) - TAIPEI_OFFSET_MS;
+export const isReviewOpen = (year, now = Date.now()) => now >= reviewOpensAt(year) && now < reviewClosesAt(year);
 
-/** The newest year whose review is open, or null before the first one. */
-export function latestReviewYear(now = Date.now()) {
-  const year = Number(periodKeysForMillis(now).year) - 1;
-  return year >= FIRST_REVIEW_YEAR ? year : null;
+/** The calendar year is over: nothing more will be added to its review. */
+export const isReviewFinal = (year, now = Date.now()) => Number(periodKeysForMillis(now).year) > Number(year);
+
+/** The year whose review is open now, or null outside the season. */
+export function openReviewYear(now = Date.now()) {
+  const thisYear = Number(periodKeysForMillis(now).year);
+  return [thisYear, thisYear - 1].find((year) => year >= FIRST_REVIEW_YEAR && isReviewOpen(year, now)) ?? null;
 }
 
-/** January: the lobby points at the new review. */
-export const isReviewSeason = (now = Date.now()) => periodKeysForMillis(now).month.endsWith('-01');
+/** The year to show when none is asked for: the open one, else the next to open. */
+export const defaultReviewYear = (now = Date.now()) => openReviewYear(now)
+  ?? Math.max(FIRST_REVIEW_YEAR, Number(periodKeysForMillis(now).year));
 
 /** The night a game belongs to, 'YYYY-MM-DD'. */
 export const nightKeyOf = (ms) => new Date(ms + TAIPEI_OFFSET_MS - NIGHT_ENDS_MS).toISOString().slice(0, 10);

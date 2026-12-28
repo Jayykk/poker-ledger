@@ -11,7 +11,7 @@
       </router-link>
     </div>
 
-    <!-- The latest 年度回顧, all year round -->
+    <!-- 年度回顧, while it is open (15 Dec – 15 Jan) -->
     <router-link
       v-if="reviewYear"
       :to="`/year-review/${reviewYear}`"
@@ -185,7 +185,7 @@ import { formatNumber, formatDate } from '../utils/formatters.js';
 import { useLiff } from '../composables/useLiff.js';
 import { deliverCSV, filterHistory, generateCSV, historyYears } from '../utils/exportReport.js';
 import { CHART_COLORS } from '../utils/constants.js';
-import { latestReviewYear, yearRecords } from '../utils/yearReview.js';
+import { openReviewYear, yearRecords } from '../utils/yearReview.js';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -196,7 +196,7 @@ const { isInLineClient, openInBrowser } = useLiff();
 const { createLineChart, destroyChart } = useChart();
 
 const reviewYear = computed(() => {
-  const year = latestReviewYear();
+  const year = openReviewYear();
   return year && yearRecords(authUid.value, userStore.history, year).length ? year : null;
 });
 
